@@ -20,6 +20,8 @@ GENERATOR_ARGS = [
     "nopelastic",
     "nocoh",
     "include_nelastic",
+    "scattering_regimes",
+    "dis_pdf",
     "noHC",
     "noHF",
     "nu_flavors",
@@ -225,6 +227,13 @@ class GenLauncher:
         self.nopelastic = False
         self.include_nelastic = False
         self.nocoh = False
+        # Which scattering regimes to generate. "DIS" is opt-in: it is left out of the
+        # default because it needs a PDF set, which DarkNews does not bundle.
+        self.scattering_regimes = ["coherent", "p-el", "n-el"]
+        # PDF set for the DIS regime: either a DarkNews.pdf.PDFSet or a set name to
+        # hand to DarkNews.pdf.mkPDF. Required when "DIS" is requested, e.g.
+        # GenLauncher(..., scattering_regimes=["DIS"], dis_pdf="CT18NNLO").
+        self.dis_pdf = None
         self.noHC = False
         self.noHF = False
         self.sample_geometry = False
@@ -452,9 +461,7 @@ class GenLauncher:
                 to_check = value if isinstance(value, (list, tuple)) else [value]
                 invalid = [v for v in to_check if v not in allowed]
                 if invalid:
-                    raise ValueError(
-                        f"Parameter '{parameter}', invalid choice: {invalid}, (choose among " + ", ".join([f"{el}" for el in allowed]) + ")"
-                    )
+                    raise ValueError(f"Parameter '{parameter}', invalid choice: {invalid}, (choose among " + ", ".join([f"{el}" for el in allowed]) + ")")
 
             # set the parameter
             setattr(self, parameter, value)
@@ -469,6 +476,23 @@ class GenLauncher:
                 raise AttributeError("Parameters " + ", ".join(kwargs.keys()) + " were unused. Either not supported or misspelled.")
             else:
                 logger.warning("Parameters " + ", ".join(kwargs.keys()) + " will not be used.")
+
+    def _resolve_dis_pdf(self):
+        """Turn the user's ``dis_pdf`` into a PDFSet, loading it at most once.
+
+        Accepts either a ready PDFSet or a set name to pass to DarkNews.pdf.mkPDF.
+        """
+        if self._dis_pdf_resolved is not None:
+            return self._dis_pdf_resolved
+
+        from DarkNews import pdf as dn_pdf
+
+        if isinstance(self.dis_pdf, dn_pdf.PDFSet):
+            self._dis_pdf_resolved = self.dis_pdf
+        else:
+            logger.debug(f"Loading PDF set {self.dis_pdf!r} for the DIS regime.")
+            self._dis_pdf_resolved = dn_pdf.mkPDF(self.dis_pdf)
+        return self._dis_pdf_resolved
 
     def _create_all_MC_cases(self, **kwargs):
         """Create MC_events objects and run the MC computations
@@ -497,7 +521,7 @@ class GenLauncher:
             "UPSCATTERED_NUS": self.upscattered_nus,
             "OUTGOING_NUS": self.outgoing_nus,
             "DECAY_PRODUCTS": [self.decay_product],
-            "SCATTERING_REGIMES": ["coherent", "p-el", "n-el"],
+            "SCATTERING_REGIMES": list(self.scattering_regimes),
         }
         # override default with kwargs
         scope.update(kwargs)
@@ -505,6 +529,13 @@ class GenLauncher:
         if len(scope["SCATTERING_REGIMES"]) == 0:
             logger.error("No scattering regime found -- please specify at least one.")
             raise ValueError
+        if "DIS" in scope["SCATTERING_REGIMES"] and self.dis_pdf is None:
+            logger.error("The DIS regime needs a parton distribution set.")
+            raise ValueError(
+                "SCATTERING_REGIMES includes 'DIS' but no `dis_pdf` was given. Pass a set name "
+                "(e.g. dis_pdf='CT18NNLO') or a DarkNews.pdf.PDFSet. Install a set once with "
+                "DarkNews.pdf.install_set('CT18NNLO'); DarkNews does not bundle PDF sets."
+            )
         if len(scope["DECAY_PRODUCTS"]) == 0:
             logger.error("No visible decay products found -- please specify at least one final state (e+e-, mu+mu- or photon).")
             raise ValueError
@@ -517,6 +548,7 @@ class GenLauncher:
 
         # create instances of all MC cases of interest
         logger.debug("Creating instances of MC cases:")
+        self._dis_pdf_resolved = None
         self.gen_cases = []
         # neutrino flavor initiating scattering
         for flavor in scope["FLAVORS"]:
@@ -551,6 +583,7 @@ class GenLauncher:
                                         args = {
                                             "nuclear_target": nuclear_target,
                                             "scattering_regime": scattering_regime,
+                                            "dis_pdf": self._resolve_dis_pdf() if scattering_regime == "DIS" else None,
                                             "nu_projectile": flavor,
                                             "nu_upscattered": nu_upscattered,
                                             "nu_outgoing": nu_outgoing,

@@ -15,7 +15,7 @@ logger = logging.getLogger("logger." + __name__)
 
 
 class UpscatteringProcess:
-    def __init__(self, nu_projectile, nu_upscattered, nuclear_target, scattering_regime, TheoryModel, helicity):
+    def __init__(self, nu_projectile, nu_upscattered, nuclear_target, scattering_regime, TheoryModel, helicity, dis_pdf=None):
         """
         A class to describe the process of neutrino upscattering, which involves a neutrino scattering off a target and gaining energy in the process.
         This class supports various scattering regimes (coherent, proton elastic, and neutron elastic), and allows for the calculation of total and differential cross sections for these processes.
@@ -56,7 +56,7 @@ class UpscatteringProcess:
         elif self.scattering_regime == "n-el":
             self.target = self.nuclear_target.get_constituent_nucleon("neutron")
         elif self.scattering_regime == "DIS":
-            self.target = self.nuclear_target.get_constituent_quarks()
+            self.target = self.nuclear_target.get_constituent_quarks(pdf=dis_pdf)
         else:
             logger.error(f"Scattering regime {scattering_regime} not supported.")
 
@@ -154,7 +154,8 @@ class UpscatteringProcess:
         if Enu < (self.Ethreshold):
             return 0.0
         else:
-            DIM = 1
+            # DIS integrates over (x, y); the elastic regimes over Q2 alone.
+            DIM = 2 if self.scattering_regime == "DIS" else 1
             batch_f = integrands.UpscatteringXsec(dim=DIM, Enu=Enu, ups_case=self, diagram=diagram)
             integ = vg.Integrator(DIM * [[0.0, 1.0]])  # unit hypercube
 

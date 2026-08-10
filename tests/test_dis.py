@@ -225,6 +225,91 @@ def test_nc_dis_recovers_sm_limit():
     assert 0.85 < ratio < 1.15, f"NC DIS should reproduce the SM in the m_N -> 0 limit: got sigma/E/A = {per_nucleon:.3e} cm^2/GeV, ratio to SM = {ratio:.3f}"
 
 
+def test_genlauncher_dis_requires_a_pdf():
+    """Asking for DIS without a PDF set must fail loudly, and say how to fix it."""
+    from DarkNews.GenLauncher import GenLauncher
+
+    with pytest.raises(ValueError) as excinfo:
+        GenLauncher(experiment="fasernu", m4=0.5, mu_tr_mu4=1e-6, decay_product="photon", scattering_regimes=["DIS"], loglevel="ERROR")
+    message = str(excinfo.value)
+    with assert_all() as errors:
+        errors.append(soft_assert("dis_pdf" in message, "the error should name the dis_pdf argument"))
+        errors.append(soft_assert("install_set" in message, "the error should say how to install a set"))
+
+
+def test_genlauncher_dis_generates_consistent_events():
+    """End-to-end DIS generation: four-momentum conservation and an inelastic recoil.
+
+    The DIS recoil is a hadronic system of mass W, not an intact nucleon, so this
+    also checks W > M -- i.e. that we are not silently reproducing elastic kinematics.
+    """
+    if _real_pdf() is None:
+        pytest.skip(f"none of {CANDIDATE_PDF_SETS} is installed")
+    from DarkNews.GenLauncher import GenLauncher
+
+    gen = GenLauncher(
+        experiment="fasernu",
+        m4=0.5,
+        mu_tr_mu4=1e-6,
+        decay_product="photon",
+        scattering_regimes=["DIS"],
+        dis_pdf=_installed_set_name(),
+        neval=1000,
+        nint=2,
+        neval_warmup=500,
+        nint_warmup=2,
+        loglevel="ERROR",
+        seed=42,
+    )
+    df = gen.run()
+
+    def mass(p):
+        return np.sqrt(np.clip(p[:, 0] ** 2 - p[:, 1] ** 2 - p[:, 2] ** 2 - p[:, 3] ** 2, 0.0, None))
+
+    P1 = df["P_projectile"].to_numpy()
+    P2 = df["P_target"].to_numpy()
+    P4 = df["P_recoil"].to_numpy()
+    m_hnl = mass(P1 + P2 - P4)  # the HNL, by four-momentum balance
+    W = mass(P4)
+    M = P2[0, 0]  # nucleon at rest
+
+    with assert_all() as errors:
+        errors.append(soft_assert(len(df) > 0, "DIS generation should produce events"))
+        errors.append(soft_assert(df["w_event_rate"].sum() > 0, "DIS generation should produce a non-zero rate"))
+        errors.append(soft_assert(np.allclose(m_hnl, 0.5, atol=1e-6), f"four-momentum balance must give an on-shell HNL, got {m_hnl[:3]}"))
+        errors.append(soft_assert(np.all(W > M), f"the DIS recoil must be inelastic (W > M = {M:.3f}), got min W = {W.min():.3f}"))
+
+
+def test_dis_total_xsec_matches_direct_integration():
+    """The vegas total_xsec must agree with a direct integration of d2sigma/dx dy.
+
+    This closes the loop: the same number validated against arXiv:2204.10347 Fig. 2
+    by quadrature is what the generator's own integrator produces.
+    """
+    pdf = _real_pdf()
+    if pdf is None:
+        pytest.skip(f"none of {CANDIDATE_PDF_SETS} is installed")
+
+    Enu, mN = 1e9, 100.0
+    proc = _build_dipole_process(mN=mN, mu_nuN=1e-4 * MU_B, pdf=pdf)
+
+    M = proc.target.mass
+    xs = np.geomspace(max(ps.dis_xmin(Enu, mN, M), 1e-9), 1.0, 90)
+    dsdx = np.zeros_like(xs)
+    for i, xv in enumerate(xs):
+        ymin, ymax = ps.dis_ylimits(Enu, xv, mN, M)
+        ylo = max(float(np.maximum(ymin, 0.0)), 2.0 / (2 * M * Enu * xv))
+        if ylo >= ymax:
+            continue
+        ys = np.geomspace(ylo, float(ymax), 90)
+        dsdx[i] = trapz(amps.dis_diff_xsec_dxdy(Enu, np.full_like(ys, xv), ys, proc), ys)
+    reference = trapz(dsdx, xs)
+
+    from_vegas = proc.scalar_total_xsec(Enu, NINT=10, NEVAL=20000, NINT_warmup=5, NEVAL_warmup=5000)
+    ratio = from_vegas / reference
+    assert 0.9 < ratio < 1.1, f"vegas total_xsec {from_vegas:.4e} should match the direct integration {reference:.4e} (ratio {ratio:.3f})"
+
+
 def _build_dipole_process(mN, mu_nuN, pdf, target="O16"):
     """A DIS-regime dipole process. The paper's mu_nuN is DarkNews' Tij = mu_tr/2."""
     model = ThreePortalModel(m4=mN, mu_tr_mu4=2 * mu_nuN, mzprime=1.25)

@@ -119,8 +119,11 @@ upscattering_Q2min = np.vectorize(upscattering_Q2min_s)
 #   Q2   = 2 M Enu x y                  (y = inelasticity / energy-loss fraction)
 #
 # x is the Bjorken variable, y the inelasticity. The paper further imposes a hard
-# cut Q2 > Q2_DIS_MIN (= 2 GeV^2) to stay in the DIS regime; that cut is applied by
-# the integrand, not here.
+# cut Q2 > Q2_DIS_MIN to stay in the DIS regime; that cut is applied by the
+# integrand, not by the kinematic-limit helpers here.
+
+# Minimum Q2 [GeV^2] defining the DIS regime, following arXiv:2204.10347 Appendix A.3.
+Q2_DIS_MIN = 2.0
 
 
 def dis_shat(Enu, x, M):
@@ -171,6 +174,62 @@ def dis_ylimits(Enu, x, mHNL, M, exact=True):
     ymin = ((shat - Mx2) * (shat - sqrt_lam - Mx2) - mHNL**2 * (Mx2 + shat)) / denom
     ymax = ((shat - Mx2) * (shat + sqrt_lam - Mx2) - mHNL**2 * (Mx2 + shat)) / denom
     return ymin, ymax
+
+
+def dis_scatter(Enu, x, y, mHNL, M, rng=np.random.random):
+    """Lab-frame four-momenta for DIS upscattering nu N_target -> N_HNL X.
+
+    Built directly rather than through :func:`two_to_two_scatter`, which assumes an
+    intact recoiling target of fixed mass. Here the struck parton carries a fraction
+    x of the nucleon momentum and the recoil is a hadronic system X of invariant mass
+    W^2 = M^2 + Q^2 (1 - x) / x -- so the target mass is not a constant and the
+    elastic 2->2 helper does not apply (it would also fail outright on array-valued
+    masses).
+
+    With the nucleon at rest and the neutrino along +z, the kinematics are fixed
+    exactly by (Enu, x, y):
+
+        Q^2   = 2 M Enu x y                (the DIS definition, Eq. A12 of 2204.10347)
+        E_N   = Enu (1 - y)                (y is the fractional energy loss)
+        cos(theta_N) = (2 Enu E_N - mHNL^2 - Q^2) / (2 Enu p_N)
+
+    Only the azimuth is random. The hadronic system is then obtained from exact
+    four-momentum conservation, so it automatically carries mass W.
+
+    Args:
+        Enu, x, y (array): neutrino energy [GeV], Bjorken x, inelasticity y.
+        mHNL (float): mass of the upscattered HNL [GeV].
+        M (float): nucleon mass [GeV].
+        rng (callable): random stream used for the azimuth.
+
+    Returns:
+        tuple: (P_projectile, P_target, P_HNL, P_recoil), each (N, 4) with the
+        components ordered (E, px, py, pz). P_target is the nucleon at rest and
+        P_recoil is the hadronic system X.
+    """
+    Enu = np.asarray(Enu, dtype=float)
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+
+    Q2 = 2 * M * Enu * x * y
+    E_N = Enu * (1.0 - y)
+    p_N = np.sqrt(np.clip(E_N**2 - mHNL**2, 0.0, None))
+
+    # cos(theta) of the HNL relative to the beam, from t = -Q2
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cost = (2 * Enu * E_N - mHNL**2 - Q2) / (2 * Enu * p_N)
+    cost = np.clip(np.nan_to_num(cost, nan=1.0), -1.0, 1.0)
+    sint = np.sqrt(np.clip(1.0 - cost**2, 0.0, None))
+    phi = 2 * np.pi * rng(np.shape(Enu)[0])
+
+    zeros = np.zeros_like(Enu)
+    P_projectile = np.stack([Enu, zeros, zeros, Enu], axis=-1)
+    P_target = np.stack([np.full_like(Enu, M), zeros, zeros, zeros], axis=-1)
+    P_HNL = np.stack([E_N, p_N * sint * np.cos(phi), p_N * sint * np.sin(phi), p_N * cost], axis=-1)
+    # hadronic system X: whatever balances the event, hence invariant mass W
+    P_recoil = P_projectile + P_target - P_HNL
+
+    return P_projectile, P_target, P_HNL, P_recoil
 
 
 # 1 --> 3 decays (decay mandelstam)

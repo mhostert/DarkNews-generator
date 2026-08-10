@@ -71,6 +71,19 @@ class UpscatteringXsec(vg.BatchIntegrand):
         Enu = self.Enu
         M = ups_case.target.mass
 
+        if ups_case.scattering_regime == "DIS":
+            # Two hadronic variables (x, y) and the PDF-convolved cross section --
+            # the elastic Q2 sampler below does not describe DIS.
+            Enu_arr = np.full(np.shape(x[:, 0]), Enu, dtype=float)
+            xbj, ybj, dis_jac = _sample_dis_xy(Enu_arr, x[:, 0], x[:, 1], ups_case, M, ups_case.m_ups)
+            diff_xsec = dis_diff_xsec_total(Enu_arr, xbj, ybj, ups_case)
+            diff_xsec = np.nan_to_num(diff_xsec, nan=0.0, posinf=0.0, neginf=0.0)
+            diff_xsec = np.clip(diff_xsec, 0.0, None) * dis_jac
+
+            self.int_dic = OrderedDict()
+            self.int_dic["diff_xsec"] = diff_xsec / self.norm["diff_xsec"]
+            return self.int_dic
+
         Q2lmin = np.log(phase_space.upscattering_Q2min(Enu, ups_case.m_ups, M))
         Q2lmax = np.log(np.minimum(phase_space.upscattering_Q2max(Enu, ups_case.m_ups, M), self.QMAX**2))
 
@@ -283,6 +296,62 @@ class HNLDecay(vg.BatchIntegrand):
         return self.int_dic
 
 
+def _sample_dis_xy(Enu, ux, uy, ups_case, M, mHNL, q2min=phase_space.Q2_DIS_MIN):
+    """Map two unit-hypercube coordinates onto (x, y) for the DIS regime.
+
+    Both are sampled log-uniformly, which matches how steeply the DIS cross section
+    falls; the returned jacobian converts d(unit)^2 -> dx dy. Points outside the
+    physical region -- or below the Q2 cut that defines the DIS regime -- come back
+    with zero jacobian, so they contribute nothing to the integral.
+
+    Returns:
+        tuple: (x, y, jacobian), all arrays of the same length as Enu.
+    """
+    xmin = phase_space.dis_xmin(Enu, mHNL, M)
+    xmin = np.clip(xmin, 1e-9, 1.0)
+
+    xl = np.log(xmin) + (np.log(1.0) - np.log(xmin)) * ux
+    xbj = np.exp(xl)
+    jac_x = xbj * (-np.log(xmin))
+
+    ymin, ymax = phase_space.dis_ylimits(Enu, xbj, mHNL, M)
+    # the Q2 > q2min cut that defines the DIS regime translates into a floor on y
+    with np.errstate(divide="ignore", invalid="ignore"):
+        y_q2cut = q2min / (2 * M * Enu * xbj)
+    ylo = np.maximum(np.maximum(ymin, 0.0), y_q2cut)
+    yhi = np.minimum(ymax, 1.0)
+
+    open_region = (ylo > 0) & (yhi > ylo)
+    ylo_safe = np.where(open_region, ylo, 1e-12)
+    yhi_safe = np.where(open_region, yhi, 1.0)
+
+    yl = np.log(ylo_safe) + (np.log(yhi_safe) - np.log(ylo_safe)) * uy
+    ybj = np.exp(yl)
+    jac_y = ybj * (np.log(yhi_safe) - np.log(ylo_safe))
+
+    jacobian = np.where(open_region, jac_x * jac_y, 0.0)
+    return xbj, ybj, jacobian
+
+
+def dis_diff_xsec_total(Enu, xbj, ybj, ups_case):
+    """Sum the DIS channels this model actually switches on.
+
+    The dipole (photon-mediated) and neutral-current (Z-mediated) DIS cross sections
+    are separate functions rather than diagrams of one amplitude, so they are added
+    here, each only when its coupling is non-zero.
+    """
+    total = np.zeros(np.shape(xbj))
+    # vegas throws points across the whole hypercube, including corners that are
+    # kinematically closed; the amplitudes legitimately produce nan/inf there and the
+    # caller masks them off, so don't emit warnings for it.
+    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+        if ups_case.Tij != 0:
+            total = total + amps.dis_diff_xsec_dxdy(Enu, xbj, ybj, ups_case)
+        if ups_case.Cij != 0:
+            total = total + amps.dis_diff_xsec_dxdy_NC(Enu, xbj, ybj, ups_case)
+    return total
+
+
 class UpscatteringHNLDecay(vg.BatchIntegrand):
     def __init__(self, dim, Emin, Emax, MC_case):
         """
@@ -351,22 +420,35 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
         ##############################################
         # Upscattering differential cross section (spin averaged)
 
-        Q2lmin = np.log(phase_space.upscattering_Q2min(Enu, m_parent, M))
-        Q2lmax = np.log(phase_space.upscattering_Q2max(Enu, m_parent, M))
+        if ups_case.scattering_regime == "DIS":
+            # DIS needs two hadronic variables (x, y) rather than Q2 alone, and the
+            # PDF-convolved cross section rather than the elastic 2->2 one.
+            xbj, ybj, dis_jac = _sample_dis_xy(Enu, x[:, i_var], x[:, i_var + 1], ups_case, M, m_parent)
+            i_var += 2
 
-        Q2l = (Q2lmax - Q2lmin) * x[:, i_var] + Q2lmin
-        i_var += 1
+            diff_xsec = dis_diff_xsec_total(Enu, xbj, ybj, ups_case)
+            # Outside the physical region the jacobian is zero but the amplitude can
+            # still evaluate to nan/inf there (sqrt of a negative Kallen, 1/0, ...),
+            # and nan * 0 is nan -- which vegas rejects outright. Sanitize first.
+            diff_xsec = np.nan_to_num(diff_xsec, nan=0.0, posinf=0.0, neginf=0.0)
+            diff_xsec = np.clip(diff_xsec, 0.0, None) * dis_jac * (self.Emax - self.Emin)
+        else:
+            Q2lmin = np.log(phase_space.upscattering_Q2min(Enu, m_parent, M))
+            Q2lmax = np.log(phase_space.upscattering_Q2max(Enu, m_parent, M))
 
-        Q2 = np.exp(Q2l)
-        s_scatt = M**2 + 2 * Enu * M  # massless projectile
-        t_scatt = -Q2
-        u_scatt = 2 * M**2 + m_parent**2 - s_scatt + Q2  # massless projectile
+            Q2l = (Q2lmax - Q2lmin) * x[:, i_var] + Q2lmin
+            i_var += 1
 
-        diff_xsec = amps.upscattering_dxsec_dQ2([s_scatt, t_scatt, u_scatt], ups_case)
+            Q2 = np.exp(Q2l)
+            s_scatt = M**2 + 2 * Enu * M  # massless projectile
+            t_scatt = -Q2
+            u_scatt = 2 * M**2 + m_parent**2 - s_scatt + Q2  # massless projectile
 
-        # hypercube jacobian (vegas hypercube --> physical limits) transformation
-        hypercube_jacobian = (Q2lmax - Q2lmin) * np.exp(Q2l) * (self.Emax - self.Emin)
-        diff_xsec *= hypercube_jacobian
+            diff_xsec = amps.upscattering_dxsec_dQ2([s_scatt, t_scatt, u_scatt], ups_case)
+
+            # hypercube jacobian (vegas hypercube --> physical limits) transformation
+            hypercube_jacobian = (Q2lmax - Q2lmin) * np.exp(Q2l) * (self.Emax - self.Emin)
+            diff_xsec *= hypercube_jacobian
 
         self.int_dic["diff_event_rate"] = diff_xsec * self.MC_case.flux(Enu)
         self.int_dic["diff_flux_avg_xsec"] = diff_xsec * self.MC_case.flux(Enu)
@@ -541,15 +623,25 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
 
     # energy of projectile
     Eprojectile = (MC_case.EMAX - MC_case.EMIN) * vsamples[0] + MC_case.EMIN
-    scatter_samples = {"Eprojectile": Eprojectile, "unit_Q2": vsamples[1]}
-    masses_scatter = {
-        "m1": 0.0,  # nu_projectile
-        "m2": MA,  # target
-        "m3": mh,  # nu_upscattered
-        "m4": MA,  # final target
-    }
 
-    P1LAB, P2LAB, P3LAB, P4LAB = phase_space.two_to_two_scatter(scatter_samples, **masses_scatter, rng=MC_case.rng)
+    if MC_case.ups_case.scattering_regime == "DIS":
+        # Re-derive (x, y) from the same hypercube coordinates the integrand used, so
+        # the kinematics match the weights event by event. The recoil is a hadronic
+        # system of mass W, not an intact target -- see phase_space.dis_scatter.
+        xbj, ybj, _ = _sample_dis_xy(Eprojectile, np.array(vsamples[1]), np.array(vsamples[2]), MC_case.ups_case, MA, mh)
+        P1LAB, P2LAB, P3LAB, P4LAB = phase_space.dis_scatter(Eprojectile, xbj, ybj, mh, MA, rng=MC_case.rng)
+        n_scatter_vars = 3
+    else:
+        scatter_samples = {"Eprojectile": Eprojectile, "unit_Q2": vsamples[1]}
+        masses_scatter = {
+            "m1": 0.0,  # nu_projectile
+            "m2": MA,  # target
+            "m3": mh,  # nu_upscattered
+            "m4": MA,  # final target
+        }
+
+        P1LAB, P2LAB, P3LAB, P4LAB = phase_space.two_to_two_scatter(scatter_samples, **masses_scatter, rng=MC_case.rng)
+        n_scatter_vars = 2
 
     # N boost parameters
     boost_scattered_N = {
@@ -580,7 +672,7 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
 
             ########################
             # HNL decay
-            N_decay_samples = {"unit_cost": np.array(vsamples[2])}
+            N_decay_samples = {"unit_cost": np.array(vsamples[n_scatter_vars])}
 
             # Ni (k1) --> Nj (k2)  Z' (k3)
             masses_decay = {
@@ -620,10 +712,10 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
             ########################
             # HNL decay
             N_decay_samples = {
-                "unit_t": vsamples[2],
-                "unit_u": vsamples[3],
-                "unit_c3": vsamples[4],
-                "unit_phi34": vsamples[5],
+                "unit_t": vsamples[n_scatter_vars],
+                "unit_u": vsamples[n_scatter_vars + 1],
+                "unit_c3": vsamples[n_scatter_vars + 2],
+                "unit_phi34": vsamples[n_scatter_vars + 3],
             }
 
             # Ni (k1) --> ell-(k2)  ell+(k3)  Nj(k4)
