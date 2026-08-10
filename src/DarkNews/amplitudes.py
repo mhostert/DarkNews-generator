@@ -67,6 +67,19 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
     k2k4 = (-t + M**2 + M**2) / 2
     k3k4 = (s - M**2 - mHNL**2) / 2
 
+    # Numerically stable rewrites of dot-product combinations that appear throughout
+    # the (machine-generated) amplitudes below. Each individual term is O(s), while the
+    # combination is only O(t) or O(mHNL^2). At high energy and small momentum transfer
+    # -- s ~ 1e8 GeV^2 with Q2 ~ 1e-17 GeV^2 -- evaluating them literally loses every
+    # significant digit and the cross section can even come out negative. The
+    # identities follow from s + t + u = 2 M^2 + mHNL^2 for a massless projectile:
+    #     k1k2 - k1k4 - k2k3 + k3k4       == -t
+    #     -k1k2 + k1k4 + k2k3 - k3k4      == t
+    #     2 k1k2 - 2 k1k4 - k2k3 + k3k4   == mHNL^2 / 2 - 3 t / 2
+    comb_mt = -t
+    comb_t = t
+    comb_2 = mHNL**2 / 2 - 1.5 * t
+
     k1vec = np.sqrt(s) / 2 * const.kallen_sqrt(1, 0.0, M**2 / s)
     k3vec = np.sqrt(s) / 2 * const.kallen_sqrt(1, mHNL**2 / s, M**2 / s)
     E1 = (s - M**2) / (2 * np.sqrt(s))
@@ -78,7 +91,12 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
     # upscattered HNL helicity
     # k3s = 0
     k2s = E2 * k3vec / mHNL + k1vec * E3 / mHNL * c3
-    k1s = E1 * k3vec / mHNL - k1vec * E3 / mHNL * c3
+    # k1s literally reads E1*k3vec/mHNL - k1vec*E3*c3/mHNL. Because the projectile is
+    # massless, k1vec == E1 exactly, so this is (E1/mHNL) * (k3vec - E3 c3) -- and for a
+    # relativistic HNL k3vec -> E3 and c3 -> 1, so the bracket is a near-total
+    # cancellation. Substituting c3 and using k3vec^2 - E3^2 = -mHNL^2 gives the
+    # algebraically identical but well-conditioned form below.
+    k1s = -(mHNL**2 * (2 * E1 - E3) + E3 * t) / (2 * mHNL * k3vec)
     k4s = k3vec / mHNL * (E1 + E2)
 
     # if projectile helicity is included
@@ -711,13 +729,7 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
                         + 4
                         * FFNCf2
                         * (
-                            FFNCf1
-                            * (M * M)
-                            * (
-                                2 * k1k3 * (-k1k2 + k1k4 + k2k3 - k3k4)
-                                + h * (k1s * (2 * k1k2 - 2 * k1k4 - k2k3 + k3k4) + k1k3 * (-k2s + k4s)) * mHNL
-                                + (k1k2 - k1k4) * (mHNL * mHNL)
-                            )
+                            FFNCf1 * (M * M) * (2 * k1k3 * (comb_t) + h * (k1s * (comb_2) + k1k3 * (-k2s + k4s)) * mHNL + (k1k2 - k1k4) * (mHNL * mHNL))
                             + 2
                             * FFNCga
                             * (M * M)
@@ -748,15 +760,7 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
                 (
                     (
                         8 * (FFf1 * FFf1) * (M * M) * (-(k1k4 * k2k3) - k1k2 * k3k4 + k1k3 * (M * M) + h * (k1k4 * k2s + k1k2 * k4s - k1s * (M * M)) * mHNL)
-                        + 4
-                        * FFf1
-                        * FFf2
-                        * (M * M)
-                        * (
-                            2 * k1k3 * (-k1k2 + k1k4 + k2k3 - k3k4)
-                            + h * (k1s * (2 * k1k2 - 2 * k1k4 - k2k3 + k3k4) + k1k3 * (-k2s + k4s)) * mHNL
-                            + (k1k2 - k1k4) * (mHNL * mHNL)
-                        )
+                        + 4 * FFf1 * FFf2 * (M * M) * (2 * k1k3 * (comb_t) + h * (k1s * (comb_2) + k1k3 * (-k2s + k4s)) * mHNL + (k1k2 - k1k4) * (mHNL * mHNL))
                         + FFf2
                         * FFf2
                         * (
@@ -794,7 +798,7 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
                     * FFf1
                     * (M * M)
                     * (
-                        2 * FFNCf2 * k1k3 * (k1k2 - k1k4 - k2k3 + k3k4)
+                        2 * FFNCf2 * k1k3 * (comb_mt)
                         + 4 * (FFNCf1 * k1k4 * k2k3 - FFNCga * k1k4 * k2k3 + FFNCf1 * k1k2 * k3k4 + FFNCga * k1k2 * k3k4 - FFNCf1 * k1k3 * (M * M))
                         + h
                         * (
@@ -811,20 +815,12 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
                     * (
                         4
                         * k1k3
-                        * (
-                            FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4)
-                            + (FFNCf2 * k1k3 + FFNCf1 * (k1k2 - k1k4 - k2k3 + k3k4) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M)
-                        )
+                        * (FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4) + (FFNCf2 * k1k3 + FFNCf1 * (comb_mt) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M))
                         - 2
                         * h
                         * (
                             FFNCgp * (k1k4 * (k1s * k2k3 - k1k3 * k2s) - (k1k2 * k1s + k1k3 * k2s) * k3k4 + k1k3 * (k1k2 + k2k3) * k4s)
-                            + (
-                                2 * FFNCga * (k1k2 + k1k4) * k1s
-                                + FFNCf1 * k1s * (2 * k1k2 - 2 * k1k4 - k2k3 + k3k4)
-                                + FFNCf1 * k1k3 * (-k2s + k4s)
-                                + 2 * FFNCga * k1k3 * (k2s + k4s)
-                            )
+                            + (2 * FFNCga * (k1k2 + k1k4) * k1s + FFNCf1 * k1s * (comb_2) + FFNCf1 * k1k3 * (-k2s + k4s) + 2 * FFNCga * k1k3 * (k2s + k4s))
                             * (M * M)
                             + FFNCf2
                             * (
@@ -859,7 +855,7 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
                     * FFf1
                     * (M * M)
                     * (
-                        2 * FFNCf2 * k1k3 * (k1k2 - k1k4 - k2k3 + k3k4)
+                        2 * FFNCf2 * k1k3 * (comb_mt)
                         + 4 * (FFNCf1 * k1k4 * k2k3 - FFNCga * k1k4 * k2k3 + FFNCf1 * k1k2 * k3k4 + FFNCga * k1k2 * k3k4 - FFNCf1 * k1k3 * (M * M))
                         + h
                         * (
@@ -876,20 +872,12 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
                     * (
                         4
                         * k1k3
-                        * (
-                            FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4)
-                            + (FFNCf2 * k1k3 + FFNCf1 * (k1k2 - k1k4 - k2k3 + k3k4) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M)
-                        )
+                        * (FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4) + (FFNCf2 * k1k3 + FFNCf1 * (comb_mt) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M))
                         - 2
                         * h
                         * (
                             FFNCgp * (k1k4 * (k1s * k2k3 - k1k3 * k2s) - (k1k2 * k1s + k1k3 * k2s) * k3k4 + k1k3 * (k1k2 + k2k3) * k4s)
-                            + (
-                                2 * FFNCga * (k1k2 + k1k4) * k1s
-                                + FFNCf1 * k1s * (2 * k1k2 - 2 * k1k4 - k2k3 + k3k4)
-                                + FFNCf1 * k1k3 * (-k2s + k4s)
-                                + 2 * FFNCga * k1k3 * (k2s + k4s)
-                            )
+                            + (2 * FFNCga * (k1k2 + k1k4) * k1s + FFNCf1 * k1s * (comb_2) + FFNCf1 * k1k3 * (-k2s + k4s) + 2 * FFNCga * k1k3 * (k2s + k4s))
                             * (M * M)
                             + FFNCf2
                             * (
@@ -924,7 +912,7 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
                     * FFf1
                     * (M * M)
                     * (
-                        2 * FFNCf2 * k1k3 * (k1k2 - k1k4 - k2k3 + k3k4)
+                        2 * FFNCf2 * k1k3 * (comb_mt)
                         + 4 * (FFNCf1 * k1k4 * k2k3 - FFNCga * k1k4 * k2k3 + FFNCf1 * k1k2 * k3k4 + FFNCga * k1k2 * k3k4 - FFNCf1 * k1k3 * (M * M))
                         + h
                         * (
@@ -941,20 +929,12 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
                     * (
                         4
                         * k1k3
-                        * (
-                            FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4)
-                            + (FFNCf2 * k1k3 + FFNCf1 * (k1k2 - k1k4 - k2k3 + k3k4) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M)
-                        )
+                        * (FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4) + (FFNCf2 * k1k3 + FFNCf1 * (comb_mt) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M))
                         - 2
                         * h
                         * (
                             FFNCgp * (k1k4 * (k1s * k2k3 - k1k3 * k2s) - (k1k2 * k1s + k1k3 * k2s) * k3k4 + k1k3 * (k1k2 + k2k3) * k4s)
-                            + (
-                                2 * FFNCga * (k1k2 + k1k4) * k1s
-                                + FFNCf1 * k1s * (2 * k1k2 - 2 * k1k4 - k2k3 + k3k4)
-                                + FFNCf1 * k1k3 * (-k2s + k4s)
-                                + 2 * FFNCga * k1k3 * (k2s + k4s)
-                            )
+                            + (2 * FFNCga * (k1k2 + k1k4) * k1s + FFNCf1 * k1s * (comb_2) + FFNCf1 * k1k3 * (-k2s + k4s) + 2 * FFNCga * k1k3 * (k2s + k4s))
                             * (M * M)
                             + FFNCf2
                             * (
@@ -1019,13 +999,7 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
                         + 4
                         * FFNCf2
                         * (
-                            FFNCf1
-                            * (M * M)
-                            * (
-                                2 * k1k3 * (-k1k2 + k1k4 + k2k3 - k3k4)
-                                + h * (k1s * (2 * k1k2 - 2 * k1k4 - k2k3 + k3k4) + k1k3 * (-k2s + k4s)) * mHNL
-                                + (k1k2 - k1k4) * (mHNL * mHNL)
-                            )
+                            FFNCf1 * (M * M) * (2 * k1k3 * (comb_t) + h * (k1s * (comb_2) + k1k3 * (-k2s + k4s)) * mHNL + (k1k2 - k1k4) * (mHNL * mHNL))
                             + 2
                             * FFNCga
                             * (M * M)
@@ -1052,59 +1026,57 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
 
         # transition magnetic moment
         def Lmunu_Hmunu_TMM_SQR():
-            return (
-                4
-                * (eQED * eQED)
-                * (
-                    -4
-                    * FFf1
-                    * FFf2
-                    * (k1k2 - k1k4 - k2k3 + k3k4)
-                    * (M * M)
-                    * (2 * (k1k3 * k1k3) + k1k3 * (2 * h * k1s - 3 * mHNL) * mHNL + h * k1s * (mHNL * mHNL * mHNL))
-                    + 4
-                    * (FFf1 * FFf1)
-                    * (M * M)
-                    * (
-                        2 * k1k3 * ((k1k2 + k2k3) * (k1k4 + k3k4) + k1k3 * (-k2k4 + M * M))
-                        + 2
-                        * h
-                        * (-(k1s * k2k3 * k3k4) + k1k2 * (k1k4 * k1s + k1k3 * k4s) + k1k3 * (k2s * (k1k4 + k3k4) + k2k3 * k4s + k1s * (-k2k4 + M * M)))
-                        * mHNL
-                        + (-4 * k1k2 * k1k4 + k1k3 * (k2k4 - 3 * (M * M))) * (mHNL * mHNL)
-                        + h * (-2 * (k1k4 * k2s + k1k2 * k4s) + k1s * (k2k4 + M * M)) * (mHNL * mHNL * mHNL)
-                    )
-                    + FFf2
-                    * FFf2
-                    * (
-                        -4 * (k1k3 * k1k3 * k1k3) * (k2k4 + M * M)
-                        + 4
-                        * (k1k3 * k1k3)
-                        * (
-                            2 * (k1k4 * k2k3 + k1k2 * k3k4)
-                            + h * (k2s * (k1k4 + k3k4) + (k1k2 + k2k3) * k4s - k1s * (k2k4 + M * M)) * mHNL
-                            + (k2k4 + 2 * (M * M)) * (mHNL * mHNL)
-                        )
-                        + mHNL
-                        * mHNL
-                        * mHNL
-                        * (
-                            2 * h * k1s * (k1k4 * k2k3 + k1k2 * (-2 * k1k4 + k3k4))
-                            + 4 * k1k2 * k1k4 * mHNL
-                            + h * (-(k1s * k2k4) + 2 * k1k4 * k2s + 2 * k1k2 * k4s + k1s * (M * M)) * (mHNL * mHNL)
-                        )
-                        + k1k3
-                        * mHNL
-                        * (
-                            4 * h * k1s * (k1k4 * k2k3 + k1k2 * k3k4 - 2 * k2k3 * k3k4)
-                            - 2 * h * (-2 * k1s * k2k4 + 3 * k1k4 * k2s + k2s * k3k4 + 3 * k1k2 * k4s + k2k3 * k4s) * (mHNL * mHNL)
-                            - mHNL * (4 * k1k2 * k1k4 + 8 * k1k4 * k2k3 + 8 * k1k2 * k3k4 - 4 * k2k3 * k3k4 + (k2k4 + 3 * (M * M)) * (mHNL * mHNL))
-                        )
-                    )
-                )
-                * (Tij * Tij)
-                * (Z * Z)
-            ) / (M * M * (t * t))
+            # Pre-cancelled form. The machine-generated expression evaluated products
+            # that are individually O(s^2 mHNL^2) but cancel down to O(s mHNL^2 t):
+            # at s ~ 1e8 GeV^2 that destroys ~8 of the 16 available digits and can flip
+            # the cross section negative. Expanding each form-factor bracket in (s, t)
+            # up front (sympy) removes the cancellation. Algebraically identical to the
+            # original -- see tests/test_dis.py for the equivalence check at moderate
+            # energy and the positivity check at high energy.
+            cross_poly = (
+                8 * M**2 * h * k1s * mHNL**3 * t - 4 * M**2 * h * k1s * mHNL * t**2 - 4 * M**2 * mHNL**4 * t + 2 * M**2 * mHNL**2 * t**2 + 2 * M**2 * t**3
+            )
+            f1sq_poly = (
+                -4 * M**6 * t
+                + 8 * M**4 * h * k1s * mHNL**3
+                - 4 * M**4 * h * k1s * mHNL * t
+                + 8 * M**4 * h * k4s * mHNL * t
+                - 4 * M**4 * mHNL**4
+                + 8 * M**4 * s * t
+                + 4 * M**4 * t**2
+                + 4 * M**2 * h * k1s * mHNL * s * t
+                + 4 * M**2 * h * k4s * mHNL**3 * t
+                - 8 * M**2 * h * k4s * mHNL * s * t
+                - 4 * M**2 * h * k4s * mHNL * t**2
+                - 2 * M**2 * mHNL**4 * t
+                + 4 * M**2 * mHNL**2 * s * t
+                + 2 * M**2 * mHNL**2 * t**2
+                - 4 * M**2 * s**2 * t
+                - 4 * M**2 * s * t**2
+            )
+            f2sq_poly = (
+                M**4 * t**2
+                + 2 * M**2 * h * k1s * mHNL**3 * t
+                - M**2 * h * k1s * mHNL * t**2
+                - 2 * M**2 * h * k4s * mHNL * t**2
+                - M**2 * mHNL**4 * t
+                + M**2 * mHNL**2 * t**2
+                - 2 * M**2 * s * t**2
+                + h * k1s * mHNL**3 * t**2
+                - h * k1s * mHNL * s * t**2
+                - 0.5 * h * k1s * mHNL * t**3
+                - h * k4s * mHNL**3 * t**2
+                + 2 * h * k4s * mHNL * s * t**2
+                + h * k4s * mHNL * t**3
+                - mHNL**2 * s * t**2
+                - 0.25 * mHNL**2 * t**3
+                + s**2 * t**2
+                + s * t**3
+                + 0.25 * t**4
+            )
+            return (4 * (eQED * eQED) * (FFf1 * FFf2 * cross_poly + FFf1 * FFf1 * f1sq_poly + FFf2 * FFf2 * f2sq_poly) * (Tij * Tij) * (Z * Z)) / (
+                M * M * (t * t)
+            )
 
         # scalar term SQR
         def Lmunu_Hmunu_Scalar_SQR():

@@ -312,11 +312,12 @@ def test_dis_total_xsec_matches_direct_integration():
 
 # --------------------------------------------- coherent -> elastic -> DIS transition
 
-# Energies spanning the transition. The upper end stops at 1e4 GeV deliberately: the
-# COHERENT dipole amplitude loses numerical precision above ~1e5 GeV and returns
-# negative differential cross sections (catastrophic cancellation), which is a
-# pre-existing problem unrelated to the DIS regime. See test_regime_cross_sections_are_positive.
+# Energies spanning the coherent -> elastic -> DIS handover.
 TRANSITION_ENERGIES = (1.0, 10.0, 1e4)
+
+# Energies used to guard the high-energy numerics of the coherent dipole amplitude,
+# which used to suffer catastrophic cancellation and return negative cross sections.
+UHE_ENERGIES = (1e5, 1e6, 1e7, 1e8)
 
 
 def _build_regime_process(regime, pdf, mN=0.1, mu_tr=1e-6, target="Ar40"):
@@ -382,13 +383,7 @@ def test_regime_transition_with_energy():
 
 
 def test_regime_cross_sections_are_positive():
-    """No regime may return a negative total cross section over the tested range.
-
-    This is a guard on the numerics rather than the physics: the coherent dipole
-    amplitude suffers catastrophic cancellation at ultra-high energy (above roughly
-    1e5 GeV it returns negative differential cross sections), so this locks in the
-    range where the calculation is currently trustworthy.
-    """
+    """No regime may return a negative total cross section over the tested range."""
     pdf = _real_pdf()
     if pdf is None:
         pytest.skip(f"none of {CANDIDATE_PDF_SETS} is installed")
@@ -397,6 +392,42 @@ def test_regime_cross_sections_are_positive():
         for Enu in TRANSITION_ENERGIES:
             for regime, sigma in _regime_xsecs(Enu, pdf).items():
                 errors.append(soft_assert(sigma >= 0.0, f"{regime} cross section must not be negative at {Enu} GeV, got {sigma:.4e}"))
+
+
+def test_coherent_dipole_stable_at_ultrahigh_energy():
+    """The coherent dipole cross section must stay positive and flat up to 1e8 GeV.
+
+    Regression test for a catastrophic cancellation in the TMM_SQR amplitude: several
+    products there are individually O(s^2 mHNL^2) but cancel to O(s mHNL^2 t), which
+    at s ~ 1e8 GeV^2 consumed about 8 of the 16 available digits and drove the
+    integrated cross section NEGATIVE (-2.9e-41 cm^2 at 1e6 GeV). The brackets are now
+    expanded in (s, t) up front. Physically the dipole coherent cross section saturates
+    once the form factor cuts off the Q2 integral, so it should be flat in this range.
+    """
+    proc = _build_regime_process("coherent", pdf=None)
+    sigmas = [proc.scalar_total_xsec(E, NINT=6, NEVAL=6000, NINT_warmup=3, NEVAL_warmup=2000) for E in UHE_ENERGIES]
+
+    with assert_all() as errors:
+        for E, sigma in zip(UHE_ENERGIES, sigmas):
+            errors.append(soft_assert(sigma > 0.0, f"coherent cross section must stay positive at {E:.0e} GeV, got {sigma:.4e}"))
+        spread = max(sigmas) / min(sigmas)
+        errors.append(soft_assert(spread < 1.2, f"the saturated coherent cross section should be flat from 1e5 to 1e8 GeV, got spread {spread:.3f}: {sigmas}"))
+
+
+def test_tmm_amplitude_unchanged_at_moderate_energy():
+    """The pre-cancelled TMM_SQR must agree with the original where the original worked.
+
+    The rewrite is an algebraic identity, so at energies well below the cancellation
+    it has to reproduce the previously-published numbers exactly. These reference
+    values were produced by the original expression.
+    """
+    proc = _build_regime_process("coherent", pdf=None)
+    reference = {1.0: 5.4899e-42, 10.0: 3.2690e-42, 1e3: 3.2463e-42}
+
+    with assert_all() as errors:
+        for Enu, expected in reference.items():
+            got = proc.scalar_total_xsec(Enu, NINT=6, NEVAL=6000, NINT_warmup=3, NEVAL_warmup=2000)
+            errors.append(soft_assert(abs(got / expected - 1.0) < 0.02, f"coherent xsec at {Enu} GeV should be {expected:.4e}, got {got:.4e}"))
 
 
 def test_dis_turns_on_at_the_q2_cut():
