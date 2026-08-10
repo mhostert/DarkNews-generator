@@ -1246,8 +1246,10 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
 def dis_diff_xsec_dxdy(Enu, x, y, process):
     """Dipole-portal deep-inelastic differential cross section d^2sigma/dx dy in cm^2.
 
-    Implements the parton-model result of Huang, Jana, Lindner, Rodejohann
-    (arXiv:2204.xxxx), appendix "Deep-inelastic scattering regime":
+    Implements the parton-model result of Huang, Jana, Lindner, Rodejohann,
+    "Probing Heavy Sterile Neutrinos at Ultrahigh Energy Neutrino Telescopes via the
+    Dipole Portal", arXiv:2204.10347, Appendix A.3 "Deep-inelastic scattering regime"
+    (Eqs. A16-A17):
 
         d^2sigma/dx dy = 2 M Enu x * dsigma_parton(x)/dt * sum_i e_i^2 q_i(x, Q2)
 
@@ -1265,9 +1267,18 @@ def dis_diff_xsec_dxdy(Enu, x, y, process):
     weighted structure function sum_i e_i^2 q_i is summed over the Z protons and N
     neutrons of the target via DarkNews.pdf.em_structure_function.
 
-    NOTE (validation pending): the overall dipole normalization is taken to match
-    the elastic TMM_SQR convention (mu = Tij). This still needs to be cross-checked
-    against the paper's Fig. 2/3 with a real PDF set before use in physics results.
+    VALIDATED against arXiv:2204.10347 (see tests/test_dis.py):
+      * the expression above is Eq. (A17) term for term, with Eq. (A11) shat and
+        Eq. (A12) Q2, wrapped in the Eq. (A16) convolution;
+      * the coupling identification is mu_nuN (paper) = Tij = mu_tr/2 (DarkNews).
+        Reproducing the paper's Fig. 2 benchmark (16O, E_nu = 1 EeV,
+        mu_nuN = 1e-4 mu_B, m_N = 0.1 TeV) gives a peak y*dsigma/dy of
+        4.1e-31 cm^2 per nucleon against the paper's ~4e-31, i.e. ~3%. A factor-2
+        slip in the convention would show up here as a factor of 4.
+
+    NORMALIZATION: this returns the cross section PER NUCLEUS -- em_structure_function
+    sums over the Z protons and N neutrons of the target. The paper's Fig. 2/3 are
+    plotted per nucleon, so divide by the target's A when comparing against them.
 
     Args:
         Enu, x, y (array): neutrino energy [GeV], Bjorken x, inelasticity y.

@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Tests for the deep-inelastic (DIS) scattering regime.
+
+Split by what they need:
+
+* the PDF-layer and structural physics tests run everywhere -- they use a toy PDF,
+  because properties like the |U_alpha4|^2 scaling and the m_N suppression are
+  independent of how realistic the parton densities are;
+* the absolute SM normalization test needs a real PDF set and skips without one,
+  so CI (and the cibuildwheel smoke test) stays offline and fast.
+"""
+
+import numpy as np
+import pytest
+
+from DarkNews import amplitudes as amps
+from DarkNews import const, pdg
+from DarkNews import pdf as dnpdf
+from DarkNews import phase_space as ps
+from DarkNews.model import ThreePortalModel
+from DarkNews.nuclear_tools import NuclearTarget
+from DarkNews.processes import UpscatteringProcess
+
+from .helpers import assert_all, soft_assert
+
+trapz = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+
+# SM neutral-current nu-nucleon DIS cross section in the scaling regime,
+# sigma/E ~ 2.0e-39 cm^2/GeV per nucleon (sigma_CC/E ~ 0.677e-38 with NC/CC ~ 0.30).
+SM_NC_PER_NUCLEON = 2.0e-39
+
+# PDF sets to look for, in order, for the absolute-normalization test.
+CANDIDATE_PDF_SETS = ("CT18NNLO", "CT18NLO", "NNPDF31_nnlo_as_0118_luxqed")
+
+# Bohr magneton in GeV^-1: mu_B = e / (2 m_e) with e = sqrt(4 pi alpha).
+MU_B = np.sqrt(4 * np.pi * const.alphaQED) / (2 * const.m_e)
+
+# arXiv:2204.10347 Fig. 2 benchmark: 16O, E_nu = 1 EeV, mu_nuN = 1e-4 mu_B. For
+# m_N = 0.1 TeV the peak of y*dsigma/dy is ~4e-31 cm^2 per nucleon (read off the
+# linear-scale figure, so good to roughly the leading digit).
+FIG2_PEAK_PER_NUCLEON = 4e-31
+
+
+def _toy_pdf():
+    """A crude but well-behaved stand-in: valence-like quarks plus a small sea.
+
+    Deliberately NOT physics -- it exists so the PDF-independent properties can be
+    tested without downloading a grid set.
+    """
+
+    def xf(pid, x, Q2):
+        x = np.asarray(x, dtype=float)
+        if abs(pid) in (1, 2):
+            return 0.3 * (1.0 - x) ** 3
+        return 0.05 * (1.0 - x) ** 5
+
+    return dnpdf.CallablePDF(xf)
+
+
+def _real_pdf():
+    """Return the first installed candidate set, or None if none is available."""
+    for name in CANDIDATE_PDF_SETS:
+        try:
+            return dnpdf.mkPDF(name)
+        except Exception:
+            continue
+    return None
+
+
+def _build_nc_process(m4, Umu4, pdf, target="O16"):
+    """A DIS-regime NC upscattering process on an (isoscalar, for O16) target."""
+    model = ThreePortalModel(m4=m4, Umu4=Umu4, mzprime=1.25)
+    proc = UpscatteringProcess(
+        nu_projectile=pdg.numu,
+        nu_upscattered=pdg.neutrino4,
+        nuclear_target=NuclearTarget(target),
+        scattering_regime="DIS",
+        TheoryModel=model,
+        helicity="conserving",
+    )
+    proc.target.pdf = pdf
+    return proc
+
+
+def _total_xsec_nc(Enu, proc, nx=40, ny=40, q2min=2.0):
+    """Total NC DIS cross section [cm^2], integrating d2sigma/dx dy with a Q2 cut."""
+    M, mN = proc.target.mass, proc.m_ups
+    xlo = ps.dis_xmin(Enu, mN, M)
+    if xlo >= 1.0:
+        return 0.0
+    xs = np.geomspace(max(xlo, 1e-5), 1.0, nx)
+    dsdx = np.zeros_like(xs)
+    for i, xv in enumerate(xs):
+        ymin, ymax = ps.dis_ylimits(Enu, xv, mN, M)
+        ylo = max(float(np.maximum(ymin, 0.0)), q2min / (2 * M * Enu * xv))
+        if ylo >= ymax:
+            continue
+        ys = np.geomspace(ylo, ymax, ny)
+        dsdx[i] = trapz(amps.dis_diff_xsec_dxdy_NC(Enu, np.full_like(ys, xv), ys, proc), ys)
+    return trapz(dsdx, xs)
+
+
+# ---------------------------------------------------------------- PDF interface
+
+
+def test_pdf_backend_selection_errors():
+    """An unknown backend is rejected, and a missing set reports every backend tried."""
+    with pytest.raises(ValueError, match="Unknown PDF backend"):
+        dnpdf.mkPDF("CT18NNLO", backend="not_a_backend")
+
+    with pytest.raises(RuntimeError) as excinfo:
+        dnpdf.mkPDF("DEFINITELY_NOT_A_REAL_PDF_SET")
+    message = str(excinfo.value)
+    with assert_all() as errors:
+        for backend in dnpdf.BACKENDS:
+            errors.append(soft_assert(backend in message, f"missing-set error should mention the {backend!r} backend"))
+        errors.append(soft_assert("parton install" in message, "missing-set error should tell the user how to install a set"))
+
+
+def test_unavailable_pdf_raises():
+    """The placeholder PDF must raise rather than silently yield zeros."""
+    with pytest.raises(NotImplementedError, match="No PDF set configured"):
+        dnpdf.UnavailablePDF().xfxQ2(2, 0.1, 100.0)
+
+
+def test_isospin_map():
+    """p <-> n swaps u <-> d (and their antiquarks) and leaves other flavors alone."""
+    with assert_all() as errors:
+        for pid, expected in [(1, 2), (2, 1), (-1, -2), (-2, -1), (3, 3), (-4, -4), (5, 5)]:
+            got = dnpdf._neutron_from_proton(pid)
+            errors.append(soft_assert(got == expected, f"isospin map of {pid} should be {expected}, got {got}"))
+
+
+def test_em_structure_function_scales_with_nucleon_count():
+    """The EM structure sum is linear in Z and N, and positive."""
+    pdf = _toy_pdf()
+    x = np.array([0.05, 0.2, 0.5])
+    Q2 = np.full_like(x, 100.0)
+
+    f_1_0 = dnpdf.em_structure_function(pdf, x, Q2, Z=1, N=0)
+    f_0_1 = dnpdf.em_structure_function(pdf, x, Q2, Z=0, N=1)
+    f_8_8 = dnpdf.em_structure_function(pdf, x, Q2, Z=8, N=8)
+
+    with assert_all() as errors:
+        errors.append(soft_assert(np.all(f_1_0 > 0), "proton structure function must be positive"))
+        errors.append(soft_assert(np.allclose(f_8_8, 8 * (f_1_0 + f_0_1)), "structure function must be linear in Z and N"))
+
+
+def test_mkPDF_is_cached():
+    """Repeated loads return the same object (grid files are re-read otherwise)."""
+    pdf = _real_pdf()
+    if pdf is None:
+        pytest.skip("no PDF set installed")
+    assert dnpdf.mkPDF(_installed_set_name()) is pdf
+
+
+def _installed_set_name():
+    for name in CANDIDATE_PDF_SETS:
+        try:
+            dnpdf.mkPDF(name)
+            return name
+        except Exception:
+            continue
+    return None
+
+
+# ------------------------------------------------- structural physics (toy PDF)
+
+
+def test_nc_dis_scales_as_mixing_squared():
+    """sigma must factorize as |U_alpha4|^2 -- the coupling enters only via Cij."""
+    pdf = _toy_pdf()
+    Enu = 200.0
+    reference = _total_xsec_nc(Enu, _build_nc_process(1e-3, 1.0, pdf))
+
+    with assert_all() as errors:
+        for U in (0.5, 0.1, 0.01):
+            sigma = _total_xsec_nc(Enu, _build_nc_process(1e-3, U, pdf))
+            ratio = sigma / (U**2 * reference)
+            errors.append(soft_assert(abs(ratio - 1.0) < 1e-9, f"sigma/U^2 should be U-independent, got ratio {ratio} at U={U}"))
+
+
+def test_nc_dis_suppressed_by_hnl_mass():
+    """The cross section is flat for m_N << sqrt(s) and falls monotonically above it."""
+    pdf = _toy_pdf()
+    Enu = 200.0
+    masses = [1e-3, 0.1, 1.0, 5.0, 10.0]
+    sigmas = [_total_xsec_nc(Enu, _build_nc_process(m, 1.0, pdf)) for m in masses]
+
+    with assert_all() as errors:
+        errors.append(soft_assert(all(s > 0 for s in sigmas), f"all cross sections must be positive, got {sigmas}"))
+        errors.append(soft_assert(abs(sigmas[1] / sigmas[0] - 1.0) < 0.05, "a 0.1 GeV HNL should be within 5% of the massless limit"))
+        errors.append(soft_assert(all(a >= b for a, b in zip(sigmas, sigmas[1:])), f"cross section must fall monotonically with m_N, got {sigmas}"))
+        errors.append(soft_assert(sigmas[-1] / sigmas[0] < 0.2, "a 10 GeV HNL should be strongly suppressed relative to the massless limit"))
+
+
+def test_nc_dis_vanishes_above_threshold():
+    """Above threshold there is no phase space left, so the cross section is zero."""
+    pdf = _toy_pdf()
+    # sqrt(s) ~ sqrt(2 M E); at E = 5 GeV a 100 GeV HNL is far out of reach.
+    assert _total_xsec_nc(5.0, _build_nc_process(100.0, 1.0, pdf)) == 0.0
+
+
+# ------------------------------------------- absolute normalization (real PDF)
+
+
+def test_nc_dis_recovers_sm_limit():
+    """As m_N -> 0 with |U_mu4| = 1, the NC DIS cross section must be the SM one.
+
+    This is the physics validation of the DIS regime: the same amplitude that
+    carries the HNL mass has to reduce to the textbook SM NC nu-nucleon result,
+    sigma/E ~ 2e-39 cm^2/GeV per nucleon, in the scaling regime.
+    """
+    pdf = _real_pdf()
+    if pdf is None:
+        pytest.skip(f"none of {CANDIDATE_PDF_SETS} is installed; run DarkNews.pdf.install_set(...) to enable this test")
+
+    Enu = 200.0  # well inside the scaling regime, where sigma/E is flat
+    proc = _build_nc_process(m4=1e-3, Umu4=1.0, pdf=pdf)
+    sigma = _total_xsec_nc(Enu, proc)
+    per_nucleon = sigma / Enu / 16.0  # O16 is isoscalar with A = 16
+
+    ratio = per_nucleon / SM_NC_PER_NUCLEON
+    # 15% covers the spread between PDF sets and the Q2 > 2 GeV^2 cut convention.
+    assert 0.85 < ratio < 1.15, f"NC DIS should reproduce the SM in the m_N -> 0 limit: got sigma/E/A = {per_nucleon:.3e} cm^2/GeV, ratio to SM = {ratio:.3f}"
+
+
+def _build_dipole_process(mN, mu_nuN, pdf, target="O16"):
+    """A DIS-regime dipole process. The paper's mu_nuN is DarkNews' Tij = mu_tr/2."""
+    model = ThreePortalModel(m4=mN, mu_tr_mu4=2 * mu_nuN, mzprime=1.25)
+    proc = UpscatteringProcess(
+        nu_projectile=pdg.numu,
+        nu_upscattered=pdg.neutrino4,
+        nuclear_target=NuclearTarget(target),
+        scattering_regime="DIS",
+        TheoryModel=model,
+        helicity="conserving",
+    )
+    proc.target.pdf = pdf
+    return proc
+
+
+def _dsigma_dy_dipole(Enu, y, proc, nx=200, q2min=2.0):
+    """dsigma/dy [cm^2] for the dipole portal, integrating over x with a Q2 cut."""
+    M, mN = proc.target.mass, proc.m_ups
+    xlo = ps.dis_xmin(Enu, mN, M)
+    if xlo >= 1.0:
+        return 0.0
+    xs = np.geomspace(max(xlo, 1e-9), 1.0, nx)
+    ymin, ymax = ps.dis_ylimits(Enu, xs, mN, M)
+    Q2 = 2 * M * Enu * xs * y
+    d2 = amps.dis_diff_xsec_dxdy(Enu, xs, np.full_like(xs, y), proc)
+    mask = (y > np.maximum(ymin, 0.0)) & (y < ymax) & (Q2 > q2min)
+    return trapz(np.where(mask, d2, 0.0), xs)
+
+
+def test_dipole_dis_matches_reference_paper_figure2():
+    """The dipole DIS normalization must reproduce arXiv:2204.10347 Fig. 2.
+
+    This pins two things at once: the transcription of Eq. (A17), and the coupling
+    convention mu_nuN(paper) = Tij = mu_tr/2. A factor-2 slip in the latter would
+    move the cross section by 4x, far outside the tolerance below.
+
+    Note the paper plots per nucleon while DarkNews returns per nucleus, hence /A.
+    """
+    pdf = _real_pdf()
+    if pdf is None:
+        pytest.skip(f"none of {CANDIDATE_PDF_SETS} is installed; run DarkNews.pdf.install_set(...) to enable this test")
+
+    proc = _build_dipole_process(mN=100.0, mu_nuN=1e-4 * MU_B, pdf=pdf)  # 0.1 TeV
+    ys = np.geomspace(1e-8, 0.999, 60)
+    peak_per_nucleon = max(y * _dsigma_dy_dipole(1e9, y, proc) for y in ys) / proc.target.A
+
+    ratio = peak_per_nucleon / FIG2_PEAK_PER_NUCLEON
+    # The reference value is read off a linear-scale figure, so allow a factor 1.5
+    # either way -- still far tighter than the factor 4 a convention error would cause.
+    assert 0.67 < ratio < 1.5, (
+        f"dipole DIS should match arXiv:2204.10347 Fig. 2: got peak y*dsigma/dy = "
+        f"{peak_per_nucleon:.3e} cm^2/nucleon vs the paper's ~{FIG2_PEAK_PER_NUCLEON:.0e} (ratio {ratio:.2f})"
+    )
+
+
+def test_dipole_dis_threshold_matches_paper():
+    """No conversion below the paper's threshold E_nu^min ~ m_N^2 / (2M) (Fig. 3)."""
+    pdf = _toy_pdf()
+    mN = 1e4  # 10 TeV
+    proc = _build_dipole_process(mN=mN, mu_nuN=1e-4 * MU_B, pdf=pdf)
+    # DIS kinematics run on the nucleon, so the threshold uses the nucleon mass
+    # that the process exposes -- not the (much larger) whole-nucleus mass.
+    e_threshold = mN**2 / (2 * proc.target.mass)
+
+    below = _dsigma_dy_dipole(0.2 * e_threshold, 0.5, proc)
+    above = _dsigma_dy_dipole(20.0 * e_threshold, 0.5, proc)
+
+    with assert_all() as errors:
+        errors.append(soft_assert(below == 0.0, f"no phase space below E ~ m_N^2/2M = {e_threshold:.2e} GeV, got {below}"))
+        errors.append(soft_assert(above > 0.0, "conversion must be open well above threshold"))
