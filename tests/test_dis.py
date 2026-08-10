@@ -310,6 +310,113 @@ def test_dis_total_xsec_matches_direct_integration():
     assert 0.9 < ratio < 1.1, f"vegas total_xsec {from_vegas:.4e} should match the direct integration {reference:.4e} (ratio {ratio:.3f})"
 
 
+# ------------------------------------------------------ dark photon (Z') DIS
+
+
+def _build_zprime_process(pdf, epsilon=1e-3, mzprime=1.25, Umu4=1e-3, m4=0.1, target="O16"):
+    model = ThreePortalModel(m4=m4, epsilon=epsilon, Umu4=Umu4, mzprime=mzprime)
+    proc = UpscatteringProcess(
+        nu_projectile=pdg.numu,
+        nu_upscattered=pdg.neutrino4,
+        nuclear_target=NuclearTarget(target),
+        scattering_regime="DIS",
+        TheoryModel=model,
+        helicity="conserving",
+    )
+    proc.target.pdf = pdf
+    return proc
+
+
+def _total_generic(Enu, proc, fn, nx=30, ny=30, q2min=2.0):
+    M, mN = proc.target.mass, proc.m_ups
+    xlo = ps.dis_xmin(Enu, mN, M)
+    if xlo >= 1.0:
+        return 0.0
+    xs = np.geomspace(max(xlo, 1e-5), 1.0, nx)
+    dsdx = np.zeros_like(xs)
+    for i, xv in enumerate(xs):
+        ymin, ymax = ps.dis_ylimits(Enu, xv, mN, M)
+        ylo = max(float(np.maximum(ymin, 0.0)), q2min / (2 * M * Enu * xv))
+        if ylo >= ymax:
+            continue
+        ys = np.geomspace(ylo, float(ymax), ny)
+        dsdx[i] = trapz(fn(Enu, np.full_like(ys, xv), ys, proc), ys)
+    return trapz(dsdx, xs)
+
+
+def test_zprime_dis_scales_as_epsilon_squared():
+    """The Z' DIS rate must go as the kinetic mixing squared."""
+    pdf = _toy_pdf()
+    reference = _total_generic(200.0, _build_zprime_process(pdf, epsilon=1e-3), amps.dis_diff_xsec_dxdy_KinMix)
+
+    with assert_all() as errors:
+        errors.append(soft_assert(reference > 0, "Z' DIS should be non-zero for a kinetically mixed model"))
+        for eps in (2e-3, 5e-3):
+            sigma = _total_generic(200.0, _build_zprime_process(pdf, epsilon=eps), amps.dis_diff_xsec_dxdy_KinMix)
+            ratio = sigma / ((eps / 1e-3) ** 2 * reference)
+            errors.append(soft_assert(abs(ratio - 1.0) < 1e-3, f"sigma/epsilon^2 should be epsilon-independent, got {ratio} at eps={eps}"))
+
+
+def test_zprime_couples_to_the_em_current_not_the_weak_one():
+    """The Z' parton vertex must follow electric charge, not the weak couplings.
+
+    This is the distinction that makes Z' DIS a separate calculation rather than the
+    NC one with a different propagator. For pure kinetic mixing the quark couplings are
+    proportional to e_q, so d_uV / d_dV must be Q_u / Q_d = -2, whereas the weak vector
+    couplings g_V would give a very different (and isospin-, not charge-, ordered) ratio.
+    """
+    model = ThreePortalModel(m4=0.1, epsilon=1e-3, Umu4=1e-3, mzprime=1.25)
+
+    gV_u, _ = amps._quark_darkphoton_couplings(2, model)
+    gV_d, _ = amps._quark_darkphoton_couplings(1, model)
+    charge_ratio = (2.0 / 3.0) / (-1.0 / 3.0)  # Q_u / Q_d = -2
+    # not exact: duV/ddV carry a residual O(1e-4) correction from the full Z-Z' mixing,
+    # which is precisely why the couplings are read from the model rather than assumed
+
+    # the weak vector couplings, for contrast -- these must NOT be what the Z' uses
+    weak_u, _ = amps._quark_nc_couplings(2)
+    weak_d, _ = amps._quark_nc_couplings(1)
+
+    with assert_all() as errors:
+        errors.append(
+            soft_assert(
+                abs(gV_u / gV_d - charge_ratio) < 1e-3, f"Z' quark couplings should follow electric charge: got ratio {gV_u / gV_d}, expected {charge_ratio}"
+            )
+        )
+        errors.append(
+            soft_assert(
+                abs(weak_u / weak_d - charge_ratio) > 0.1, "sanity: the weak vector couplings should NOT share the charge ratio, or this test proves nothing"
+            )
+        )
+        # antiquarks flip the vector coupling, as the EM current does
+        gV_ubar, _ = amps._quark_darkphoton_couplings(-2, model)
+        errors.append(soft_assert(abs(gV_ubar + gV_u) < 1e-12, "the antiquark vector coupling must flip sign"))
+
+
+def test_zprime_included_in_the_generator_dis_sum():
+    """A kinetically-mixed model must actually contribute through the generator path.
+
+    Regression test for the gap where dis_diff_xsec_total summed only the dipole and
+    NC channels, so a vector-portal model silently lost its dominant contribution.
+    """
+    from DarkNews.integrands import dis_diff_xsec_total
+
+    pdf = _toy_pdf()
+    proc = _build_zprime_process(pdf, epsilon=1e-2, Umu4=1e-8)  # Z'-dominated
+    x = np.array([0.05, 0.2])
+    y = np.array([0.3, 0.3])
+    Enu = np.array([200.0, 200.0])
+
+    combined = dis_diff_xsec_total(Enu, x, y, proc)
+    zprime_only = amps.dis_diff_xsec_dxdy_KinMix(Enu, x, y, proc)
+
+    with assert_all() as errors:
+        errors.append(soft_assert(np.all(zprime_only > 0), "the Z' channel should be non-zero here"))
+        errors.append(
+            soft_assert(np.all(combined >= zprime_only * 0.999), f"the summed DIS cross section must include the Z' channel: {combined} vs {zprime_only}")
+        )
+
+
 # --------------------------------------------- coherent -> elastic -> DIS transition
 
 # Energies spanning the coherent -> elastic -> DIS handover.

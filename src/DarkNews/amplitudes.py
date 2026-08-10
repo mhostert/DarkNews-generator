@@ -1407,6 +1407,128 @@ def dis_diff_xsec_dxdy_NC(Enu, x, y, process):
     return 2 * M * Enu * x * total
 
 
+def _quark_darkphoton_couplings(pid, model):
+    """Vector/axial dark-photon couplings of a (anti)quark.
+
+    Taken from the model's own quark-level couplings rather than assumed to be
+    eps * e * Q_q: DarkNews builds duV/ddV from the full Z-Z' mixing (kinetic mixing
+    chi AND mass mixing), so they are only proportional to the electric charge in the
+    pure-kinetic-mixing limit. The nucleon couplings the elastic regimes use are built
+    from exactly these (dprotonV = 2 duV + ddV, dneutronV = 2 ddV + duV), so using
+    them here keeps the DIS and elastic regimes on one convention.
+
+    For antiquarks the vector coupling flips sign (as does the EM current) and the
+    axial coupling flips with it; the vector piece enters squared in KinMix_SQR, so
+    the sign only matters for interference terms.
+    """
+    up_type = abs(pid) in (2, 4)
+    gV = model.duV if up_type else model.ddV
+    gA = getattr(model, "duA" if up_type else "ddA", 0.0) or 0.0
+    if pid < 0:
+        gV, gA = -gV, -gA
+    return gV, gA
+
+
+# Above this |g_A / g_V| the neglected axial Z'-quark coupling is no longer a rounding
+# error on the vector piece and the result should not be trusted.
+_AXIAL_WARN_THRESHOLD = 1e-2
+
+
+def _warn_axial(model, process):
+    """Warn once per process if the neglected axial Z'-quark coupling is significant."""
+    if getattr(process, "_dis_axial_warned", False):
+        return
+    gV, gA = model.duV, getattr(model, "duA", 0.0) or 0.0
+    if gV and abs(gA / gV) > _AXIAL_WARN_THRESHOLD:
+        logger.warning(
+            f"Z' DIS: the model has a significant axial quark coupling (|duA/duV| = {abs(gA / gV):.2g}), "
+            "which comes from Z-Z' mass mixing (epsilonZ), not kinetic mixing. KinMix_SQR carries no "
+            "axial hadronic form factor, so only the vector piece is included and the Z' DIS rate is "
+            "underestimated. The MassMix DIS contribution is not implemented."
+        )
+    try:
+        process._dis_axial_warned = True
+    except AttributeError:  # pragma: no cover - defensive, processes are plain objects
+        pass
+
+
+def dis_diff_xsec_dxdy_KinMix(Enu, x, y, process):
+    """Dark-photon (Z') deep-inelastic d^2sigma/dx dy in cm^2 for nu -> N.
+
+    The Z' of the kinetic-mixing portal couples to the ELECTROMAGNETIC current, not the
+    weak neutral current, so this is NOT the NC calculation with a different propagator:
+
+      * the parton vertex is the quark's dark-photon coupling d_qV, which in the pure
+        kinetic-mixing limit is proportional to the electric charge e_q -- so the
+        structure function that appears is the charge-weighted (EM) one, the same
+        combination the dipole DIS uses, rather than the (g_V^2 + g_A^2) weak one;
+      * accordingly the parton-level amplitude is DarkNews' ``KinMix_SQR``, which is
+        built from the ELECTROMAGNETIC form factors F1_EM/F2_EM (with the Z'
+        propagator 1/(m_Z'^2 - t)^2), whereas ``NC_SQR`` is built from F1_NC/F3_NC.
+        At the parton level a quark is point-like, so F1_EM = 1 with the coupling
+        carried by Vhad, and F2_EM = 0 -- there is no anomalous magnetic moment for a
+        parton, unlike the nucleon case where F2_EM is what makes the elastic and DIS
+        form factors genuinely different objects.
+
+    Unlike the NC and dipole cases the propagator is kept exactly (no contact-interaction
+    approximation), because m_Z' is a model parameter that is routinely far below Q2.
+
+    LIMITATION: ``KinMix_SQR`` carries no axial hadronic form factor, so a Z' with an
+    axial quark coupling (which arises from Z-Z' MASS mixing, i.e. epsilonZ != 0, not
+    from kinetic mixing) is not fully described here. A warning is emitted in that case;
+    the mass-mixing (MassMix) DIS contribution is not implemented.
+
+    Args:
+        Enu, x, y (array): neutrino energy [GeV], Bjorken x, inelasticity y.
+        process (DarkNews.processes.UpscatteringProcess): DIS-regime process; its target
+            carries Z, N and a ``.pdf``.
+
+    Returns:
+        numpy.ndarray: d^2sigma/dx dy in cm^2.
+    """
+    from DarkNews.pdf import _neutron_from_proton
+
+    target = process.target
+    M = target.mass
+    mHNL = process.m_ups
+    Z, N = target.Z, target.N
+    pdf = target.pdf
+    model = process.TheoryModel
+
+    shat = 2 * M * Enu * x + (M * x) ** 2
+    Q2 = 2 * M * Enu * x * y
+    t = -Q2
+    Mx = M * x
+    uhat = 2 * Mx**2 + mHNL**2 - shat - t
+
+    # Pure kinetic mixing leaves a tiny residual axial coupling (|duA/duV| ~ 1e-4), which
+    # is irrelevant; Z-Z' MASS mixing (epsilonZ != 0) makes it O(1), which is not. Warn
+    # only in the latter case, and only once per process.
+    _warn_axial(model, process)
+
+    total = np.zeros(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape)
+    for q in (1, 2, 3, 4, 5):
+        for pid in (q, -q):
+            gV, _ = _quark_darkphoton_couplings(pid, model)
+            if gV == 0.0:
+                continue
+            # point-like parton: F1_EM = 1 (charge structure carried by Vhad), F2_EM = 0
+            quark = _StruckQuark(mass=Mx, gV=0.0, gA=0.0, charge=1.0)
+
+            proc_q = copy.copy(process)
+            proc_q.target = quark
+            proc_q.Vhad = gV
+            proc_q.Chad = proc_q.Shad = proc_q.Cprimehad = 0.0
+            dsigma_dQ2 = upscattering_dxsec_dQ2([shat, t, uhat], proc_q, diagrams=["KinMix_SQR"])
+
+            fp = pdf.fxQ2(pid, x, Q2)
+            fn = pdf.fxQ2(_neutron_from_proton(pid), x, Q2)
+            total = total + (Z * fp + N * fn) * dsigma_dQ2
+
+    # dQ2 -> dy jacobian
+    return 2 * M * Enu * x * total
+
+
 # def trident_dxsec_dQ2(x_phase_space, process):
 #     '''
 #         Return the differential cross section for trident scattering in attobarns

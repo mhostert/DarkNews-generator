@@ -346,9 +346,15 @@ def dis_diff_xsec_total(Enu, xbj, ybj, ups_case):
     # caller masks them off, so don't emit warnings for it.
     with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
         if ups_case.Tij != 0:
+            # dipole portal: photon exchange, EM (charge-weighted) structure function
             total = total + amps.dis_diff_xsec_dxdy(Enu, xbj, ybj, ups_case)
         if ups_case.Cij != 0:
+            # SM neutral current: Z exchange, weak (g_V, g_A) structure
             total = total + amps.dis_diff_xsec_dxdy_NC(Enu, xbj, ybj, ups_case)
+        if ups_case.Vij != 0:
+            # dark photon: Z' exchange coupling to the EM current -- a different
+            # parton vertex and different form factors from the NC case above
+            total = total + amps.dis_diff_xsec_dxdy_KinMix(Enu, xbj, ybj, ups_case)
     return total
 
 
