@@ -310,6 +310,114 @@ def test_dis_total_xsec_matches_direct_integration():
     assert 0.9 < ratio < 1.1, f"vegas total_xsec {from_vegas:.4e} should match the direct integration {reference:.4e} (ratio {ratio:.3f})"
 
 
+# --------------------------------------------- coherent -> elastic -> DIS transition
+
+# Energies spanning the transition. The upper end stops at 1e4 GeV deliberately: the
+# COHERENT dipole amplitude loses numerical precision above ~1e5 GeV and returns
+# negative differential cross sections (catastrophic cancellation), which is a
+# pre-existing problem unrelated to the DIS regime. See test_regime_cross_sections_are_positive.
+TRANSITION_ENERGIES = (1.0, 10.0, 1e4)
+
+
+def _build_regime_process(regime, pdf, mN=0.1, mu_tr=1e-6, target="Ar40"):
+    return UpscatteringProcess(
+        nu_projectile=pdg.numu,
+        nu_upscattered=pdg.neutrino4,
+        nuclear_target=NuclearTarget(target),
+        scattering_regime=regime,
+        TheoryModel=ThreePortalModel(m4=mN, mu_tr_mu4=mu_tr, mzprime=1.25),
+        helicity="conserving",
+        dis_pdf=pdf if regime == "DIS" else None,
+    )
+
+
+def _regime_xsecs(Enu, pdf, regimes=("coherent", "p-el", "DIS")):
+    """Total cross section per regime, including constituent multiplicity."""
+    out = {}
+    for regime in regimes:
+        proc = _build_regime_process(regime, pdf)
+        multiplicity = proc.nuclear_target.Z if regime == "p-el" else 1
+        out[regime] = proc.scalar_total_xsec(Enu, NINT=5, NEVAL=3000, NINT_warmup=3, NEVAL_warmup=1000) * multiplicity
+    return out
+
+
+def test_regime_transition_with_energy():
+    """Coherent -> elastic -> DIS as the neutrino energy rises.
+
+    At low energy the neutrino cannot resolve nucleons, let alone partons, so the
+    coherent and quasi-elastic regimes carry the rate and DIS is shut off by the
+    Q2 > 2 GeV^2 requirement. As the energy grows the photon probes shorter
+    distances and DIS takes over.
+    """
+    pdf = _real_pdf()
+    if pdf is None:
+        pytest.skip(f"none of {CANDIDATE_PDF_SETS} is installed")
+
+    fractions = {}
+    for Enu in TRANSITION_ENERGIES:
+        sig = _regime_xsecs(Enu, pdf)
+        total = sum(sig.values())
+        fractions[Enu] = {k: v / total for k, v in sig.items()}
+
+    lo, mid, hi = TRANSITION_ENERGIES
+    with assert_all() as errors:
+        # DIS is kinematically shut off at the bottom of the range
+        errors.append(soft_assert(fractions[lo]["DIS"] < 0.01, f"DIS should be negligible at {lo} GeV, got {fractions[lo]['DIS']:.3f}"))
+        # ... and dominant at the top
+        errors.append(soft_assert(fractions[hi]["DIS"] > 0.9, f"DIS should dominate at {hi} GeV, got {fractions[hi]['DIS']:.3f}"))
+        # the handover is monotonic in energy
+        dis_fracs = [fractions[E]["DIS"] for E in TRANSITION_ENERGIES]
+        errors.append(soft_assert(all(a < b for a, b in zip(dis_fracs, dis_fracs[1:])), f"the DIS fraction must grow with energy, got {dis_fracs}"))
+        coh_fracs = [fractions[E]["coherent"] for E in TRANSITION_ENERGIES]
+        errors.append(soft_assert(all(a > b for a, b in zip(coh_fracs, coh_fracs[1:])), f"the coherent fraction must fall with energy, got {coh_fracs}"))
+        # at the low end the nucleus-level regimes carry essentially everything
+        errors.append(
+            soft_assert(
+                fractions[lo]["coherent"] + fractions[lo]["p-el"] > 0.95,
+                f"coherent + p-el should carry the rate at {lo} GeV, got {fractions[lo]['coherent'] + fractions[lo]['p-el']:.3f}",
+            )
+        )
+        # coherent must be Z-enhanced enough to matter at low energy
+        errors.append(soft_assert(fractions[mid]["DIS"] > fractions[mid]["coherent"], f"DIS should already lead at {mid} GeV, got {fractions[mid]}"))
+
+
+def test_regime_cross_sections_are_positive():
+    """No regime may return a negative total cross section over the tested range.
+
+    This is a guard on the numerics rather than the physics: the coherent dipole
+    amplitude suffers catastrophic cancellation at ultra-high energy (above roughly
+    1e5 GeV it returns negative differential cross sections), so this locks in the
+    range where the calculation is currently trustworthy.
+    """
+    pdf = _real_pdf()
+    if pdf is None:
+        pytest.skip(f"none of {CANDIDATE_PDF_SETS} is installed")
+
+    with assert_all() as errors:
+        for Enu in TRANSITION_ENERGIES:
+            for regime, sigma in _regime_xsecs(Enu, pdf).items():
+                errors.append(soft_assert(sigma >= 0.0, f"{regime} cross section must not be negative at {Enu} GeV, got {sigma:.4e}"))
+
+
+def test_dis_turns_on_at_the_q2_cut():
+    """DIS is exactly zero until the Q2 > 2 GeV^2 region opens up.
+
+    With a light HNL the threshold is set by the cut, not the mass: it needs
+    2 M Enu x y > 2 GeV^2 with x, y <= 1, i.e. roughly Enu > 1 / M.
+    """
+    pdf = _real_pdf()
+    if pdf is None:
+        pytest.skip(f"none of {CANDIDATE_PDF_SETS} is installed")
+
+    proc = _build_regime_process("DIS", pdf, mN=0.1)
+    below = proc.scalar_total_xsec(0.5, NINT=5, NEVAL=3000, NINT_warmup=3, NEVAL_warmup=1000)
+    above = proc.scalar_total_xsec(100.0, NINT=5, NEVAL=3000, NINT_warmup=3, NEVAL_warmup=1000)
+
+    with assert_all() as errors:
+        errors.append(soft_assert(below == 0.0, f"DIS must be closed below the Q2 cut, got {below:.4e} at 0.5 GeV"))
+        errors.append(soft_assert(above > 0.0, f"DIS must be open at 100 GeV, got {above:.4e}"))
+
+
 def _build_dipole_process(mN, mu_nuN, pdf, target="O16"):
     """A DIS-regime dipole process. The paper's mu_nuN is DarkNews' Tij = mu_tr/2."""
     model = ThreePortalModel(m4=mN, mu_tr_mu4=2 * mu_nuN, mzprime=1.25)
