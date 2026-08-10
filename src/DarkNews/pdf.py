@@ -10,12 +10,22 @@ Design goals:
   * make the missing-PDF case fail loudly with an actionable message rather than
     silently returning wrong numbers.
 
+Typical use -- :func:`mkPDF` picks the fastest backend that can actually supply the
+requested set (LHAPDF if available, else the pure-Python ``parton``)::
+
+    from DarkNews import pdf
+    pdf.install_set("CT18NNLO")        # once: download the grid (opt-in, never automatic)
+    myset = pdf.mkPDF("CT18NNLO")      # cached; pass backend= to pin one explicitly
+
 Quark flavor convention follows the PDG/LHAPDF parton id:
     1 = d, 2 = u, 3 = s, 4 = c, 5 = b   (negative ids are antiquarks, 21 = gluon)
 """
 
 import logging
+import subprocess
+import sys
 from abc import ABC, abstractmethod
+from functools import lru_cache
 
 import numpy as np
 
@@ -72,11 +82,11 @@ class LHAPDFSet(PDFSet):
             ) from exc
         self.name = name
         self._pdf = lhapdf.mkPDF(name, member)
+        # LHAPDF's Python API is scalar; vectorize once here rather than per call.
+        self._xfxQ2 = np.vectorize(self._pdf.xfxQ2, otypes=[float])
 
     def xfxQ2(self, pid, x, Q2):
-        # LHAPDF's Python API is scalar; vectorize over array inputs.
-        xfxQ2 = np.vectorize(self._pdf.xfxQ2, otypes=[float])
-        return xfxQ2(int(pid), x, Q2)
+        return self._xfxQ2(int(pid), x, Q2)
 
 
 class PartonPDFSet(PDFSet):
@@ -98,7 +108,7 @@ class PartonPDFSet(PDFSet):
         except ImportError as exc:
             raise ImportError(
                 "PartonPDFSet requires the 'parton' package. Install it with "
-                "`pip install \"DarkNews[dis]\"` (or `pip install parton`) and a PDF set "
+                '`pip install "DarkNews[dis]"` (or `pip install parton`) and a PDF set '
                 "with `python -m parton install <name>`."
             ) from exc
         self.name = name
@@ -117,9 +127,100 @@ class PartonPDFSet(PDFSet):
         return res[0] if pad else res
 
 
-def mkPDF(name, member=0, pdfdir=None):
-    """Return the recommended pure-Python PDF backend (a :class:`PartonPDFSet`)."""
-    return PartonPDFSet(name, member=member, pdfdir=pdfdir)
+# Backends in preference order. lhapdf is the fastest (compiled) but is not
+# pip-installable; parton is pure Python and is what `DarkNews[dis]` installs.
+BACKENDS = ("lhapdf", "parton")
+
+_BACKEND_CLASSES = {"lhapdf": LHAPDFSet, "parton": PartonPDFSet}
+
+
+def _build(backend, name, member, pdfdir):
+    """Construct one backend, passing pdfdir only to the backend that takes it."""
+    cls = _BACKEND_CLASSES[backend]
+    if backend == "parton":
+        return cls(name, member=member, pdfdir=pdfdir)
+    return cls(name, member=member)
+
+
+@lru_cache(maxsize=None)
+def _mkPDF_cached(name, member, backend, pdfdir):
+    """Cached constructor. Loading a set re-reads its grid files, and the DIS
+    integrand asks for the set once per phase-space batch, so this matters."""
+    if backend is not None:
+        if backend not in _BACKEND_CLASSES:
+            raise ValueError(f"Unknown PDF backend {backend!r}; choose from {BACKENDS} or None to auto-select.")
+        return _build(backend, name, member, pdfdir)
+
+    # Auto-select: a backend counts as usable only if the *set* also loads, so a
+    # present-but-empty LHAPDF install correctly falls through to parton.
+    failures = []
+    for candidate in BACKENDS:
+        try:
+            pdf = _build(candidate, name, member, pdfdir)
+        except Exception as exc:
+            failures.append(f"  {candidate}: {type(exc).__name__}: {exc}")
+            continue
+        logger.debug("PDF set %r loaded via the %r backend.", name, candidate)
+        return pdf
+
+    raise RuntimeError(
+        f"Could not load the PDF set {name!r} with any available backend.\n"
+        + "\n".join(failures)
+        + "\n\nInstall a pure-Python backend and the set with:\n"
+        + '    pip install "DarkNews[dis]"\n'
+        + f"    python -m parton install {name}\n"
+        + "or use LHAPDF (https://lhapdf.hepforge.org/) if you prefer the compiled backend. "
+        + "DarkNews does not bundle PDF sets."
+    )
+
+
+def mkPDF(name, member=0, backend=None, pdfdir=None):
+    """Load a PDF set, preferring the fastest backend that can actually provide it.
+
+    Args:
+        name (str): PDF set name, e.g. ``"CT18NNLO"``.
+        member (int): set member (0 is the central value).
+        backend (str, optional): force ``"lhapdf"`` or ``"parton"``. Defaults to
+            None, which tries each of :data:`BACKENDS` in order and uses the first
+            that loads the set. Pin this when you need reproducibility across
+            machines with different backends installed.
+        pdfdir (str, optional): grid directory, honoured by the parton backend.
+
+    Returns:
+        PDFSet: a ready-to-use set.
+
+    Raises:
+        RuntimeError: if no backend can supply the set (the message lists what each
+            backend complained about, plus the commands to install one).
+
+    Results are cached, so repeated calls with the same arguments are free.
+    """
+    return _mkPDF_cached(name, member, backend, pdfdir)
+
+
+def install_set(name, pdfdir=None):
+    """Download a PDF grid set via ``parton``'s installer.
+
+    PDF sets are large and separately licensed, so DarkNews never bundles or
+    silently downloads them -- call this explicitly, once, to fetch one.
+
+    Args:
+        name (str): PDF set name, e.g. ``"CT18NNLO"``.
+        pdfdir (str, optional): directory to install into (parton's default if None).
+
+    Raises:
+        RuntimeError: if the download fails (stderr from the installer is included).
+    """
+    cmd = [sys.executable, "-m", "parton"]
+    if pdfdir is not None:
+        cmd += ["--pdfdir", str(pdfdir)]
+    cmd += ["install", name]
+    logger.info("Installing PDF set %r: %s", name, " ".join(cmd))
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"Failed to install PDF set {name!r} (exit {proc.returncode}).\nstdout: {proc.stdout}\nstderr: {proc.stderr}")
+    # A freshly installed set invalidates earlier "not found" outcomes.
+    _mkPDF_cached.cache_clear()
 
 
 class CallablePDF(PDFSet):
@@ -136,13 +237,15 @@ class UnavailablePDF(PDFSet):
     """Default placeholder used when no PDF set has been provided.
 
     Any attempt to evaluate it raises, so a DIS calculation cannot silently run
-    with a missing/zero PDF. Replace it with an :class:`LHAPDFSet` (or any
-    :class:`PDFSet`) via ``GenLauncher(..., dis_pdf=...)`` / the process API.
+    with a missing/zero PDF. Replace it with a real set from :func:`mkPDF` (or any
+    :class:`PDFSet`) by assigning to the target's ``.pdf`` attribute.
     """
 
     def xfxQ2(self, pid, x, Q2):
         raise NotImplementedError(
-            "No PDF set configured for the DIS regime. Provide one, e.g. LHAPDFSet('CT18NNLO'), via the `dis_pdf` argument. DarkNews does not bundle PDF sets."
+            "No PDF set configured for the DIS regime. Provide one with "
+            "DarkNews.pdf.mkPDF('CT18NNLO') and assign it to the target's `.pdf` attribute "
+            "(install a set first with DarkNews.pdf.install_set). DarkNews does not bundle PDF sets."
         )
 
 
