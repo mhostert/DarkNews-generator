@@ -237,7 +237,13 @@ def gamma_Ni_to_Nj_V(vertex_ij, mi, mj, mV, HNLtype = 'majorana'):
     r1 = mj/mi
     r2 = mV/mi
 
-    gamma = mi / 16 / np.pi
+    # NOTE the mi**3/mV**2: the longitudinal (Goldstone) polarisation of a massive
+    # vector gives the standard mi^2/mV^2 enhancement. This factor was missing here,
+    # while diff_gamma_Ni_to_Nj_V had it -- so the two disagreed by mi^2/mV^2 and this
+    # total under-reported the width (and hence over-reported the HNL lifetime) badly
+    # for a light mediator. Cross-checked against the textbook massless-daughter result
+    # Gamma = |v|^2/(32 pi) mi^3/mV^2 (1-r^2)^2 (1+2r^2).
+    gamma = mi**3 / mV**2 / 16 / np.pi
     gamma *= const.kallen_sqrt(1, r1**2, r2**2)
 
     if HNLtype == 'majorana':
@@ -261,8 +267,13 @@ def diff_gamma_Ni_to_Nj_gamma(cost, vertex_ij, mi, mj, HNLtype = 'majorana', h =
     diff_gamma *= (1 - rj**2)**2
 
     if HNLtype == 'majorana':
-        # Majorana -- independent of cost
-        diff_gamma *=  np.abs(vertex_ij)**2 * (1 - rj**2)
+        # Majorana -- independent of cost. The factor 2 is the Majorana sum itself:
+        # both the nu and nubar final states contribute, with angular dependences
+        # (1 - h cost) and (1 + h cost) that add to 2. The distribution is therefore
+        # flat, but with twice the Dirac normalisation -- the 2 was previously missing,
+        # leaving this differential inconsistent with gamma_Ni_to_Nj_gamma (which is
+        # independently confirmed by an explicit-spinor calculation to be d^2 m^3/4pi).
+        diff_gamma *=  2 * np.abs(vertex_ij)**2 * (1 - rj**2)
 
     elif HNLtype == 'dirac':
         # Dirac -- helicity dependent

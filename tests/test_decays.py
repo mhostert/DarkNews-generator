@@ -125,12 +125,63 @@ def test_decay_reference_coverage():
             errors.append(soft_assert(any(k.endswith(helicity) for k in references), f"no reference points for helicity {helicity}"))
 
 
-# NOTE: an internal-consistency check that integrating dGamma/dcos(theta) reproduces
-# the total width is NOT included here, because the relationship between the
-# per-helicity differential functions and the helicity-summed totals is not uniform
-# across channels: a naive helicity-average reproduces gamma(dirac) and both scalar
-# channels, but is off by exactly 2 for gamma(majorana) and by ~278 for the vector
-# channels. That may be a convention difference (what the `vertex` argument means, or
-# whether the mediator branching is folded in) rather than a bug, but it was not
-# resolved, so no assertion is made about it. Worth pinning down -- if it IS a
-# convention mismatch it is the kind that silently propagates into event weights.
+def test_differential_rates_integrate_to_the_total():
+    """Integrating dGamma/dcos(theta) must reproduce the total width, in every channel.
+
+    This ties the differential and total expressions together, and is the test that
+    would have caught both of the bugs fixed alongside it:
+
+      * gamma_Ni_to_Nj_V was missing the mi^2/mV^2 longitudinal enhancement that
+        diff_gamma_Ni_to_Nj_V has, so the total under-reported the width by ~278x at
+        this benchmark -- and correspondingly over-reported the HNL lifetime;
+      * the Majorana branch of diff_gamma_Ni_to_Nj_gamma was missing the factor 2 that
+        comes from summing the nu and nubar final states (whose (1 -/+ h cost) angular
+        dependences cancel to give a flat distribution with twice the Dirac norm).
+
+    Unlike the stored references this needs no golden values, so it stays meaningful
+    even after a deliberate re-mint.
+    """
+    vertex, mi, mj, mmed = 1e-3, 0.5, 0.1, 0.03
+    cost = np.linspace(-1.0, 1.0, 20001)
+    trapz = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+
+    with assert_all() as errors:
+        for label, diff_fn, total_fn, args in (
+            ("V", dr.diff_gamma_Ni_to_Nj_V, dr.gamma_Ni_to_Nj_V, (mmed,)),
+            ("S", dr.diff_gamma_Ni_to_Nj_S, dr.gamma_Ni_to_Nj_S, (mmed,)),
+            ("gamma", dr.diff_gamma_Ni_to_Nj_gamma, dr.gamma_Ni_to_Nj_gamma, ()),
+        ):
+            for hnltype in ("dirac", "majorana"):
+                total = float(total_fn(vertex, mi, mj, *args, HNLtype=hnltype))
+                # the total is summed over the parent helicity; the differential is
+                # per-helicity, so average the two
+                integrated = np.mean([trapz(diff_fn(cost, vertex, mi, mj, *args, HNLtype=hnltype, h=h), cost) for h in (-1, +1)])
+                errors.append(
+                    soft_assert(
+                        abs(integrated / total - 1.0) < 1e-4,
+                        f"{label} ({hnltype}): integral of the differential rate {integrated:.6e} != total {total:.6e}",
+                    )
+                )
+
+
+def test_widths_match_external_references():
+    """Anchor the absolute normalisation to results derived outside DarkNews.
+
+    Without this the golden values only guarantee self-consistency: both sides could
+    drift together. These two are independent.
+    """
+    v, mi, mV = 1e-3, 0.5, 0.03
+    r = mV / mi
+
+    # textbook N -> nu V with a massless daughter
+    textbook_V = v**2 / (32 * np.pi) * mi**3 / mV**2 * (1 - r**2) ** 2 * (1 + 2 * r**2)
+    got_V = float(dr.gamma_Ni_to_Nj_V(v, mi, 0.0, mV, HNLtype="dirac"))
+
+    # N -> nu gamma via a dipole d: Gamma = d^2 m^3 / 4pi, confirmed independently by
+    # an explicit-spinor calculation (MINT physics_studies/validate_dipole_xsecs.py)
+    anchor_gamma = v**2 * mi**3 / (4 * np.pi)
+    got_gamma = float(dr.gamma_Ni_to_Nj_gamma(v, mi, 0.0, HNLtype="majorana"))
+
+    with assert_all() as errors:
+        errors.append(soft_assert(abs(got_V / textbook_V - 1.0) < 1e-9, f"N -> nu V width {got_V:.6e} != textbook {textbook_V:.6e}"))
+        errors.append(soft_assert(abs(got_gamma / anchor_gamma - 1.0) < 1e-9, f"N -> nu gamma width {got_gamma:.6e} != d^2 m^3/4pi {anchor_gamma:.6e}"))
