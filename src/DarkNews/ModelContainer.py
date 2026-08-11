@@ -1,8 +1,9 @@
+import itertools
 import logging
 import logging.handlers
 import sys
+from collections import Counter
 
-import numpy as np
 from particle import literals as lp
 
 # Dark Neutrino and MC stuff
@@ -12,6 +13,14 @@ logger = logging.getLogger("logger." + __name__)
 prettyprinter = logging.getLogger("prettyprinter." + __name__)
 from DarkNews.AssignmentParser import AssignmentParser
 from DarkNews.nuclear_tools import NuclearTarget
+
+# Scattering regimes ModelContainer builds. Deliberately excludes "DIS", which needs a
+# parton distribution set and is only wired through GenLauncher(dis_pdf=...).
+MODEL_CONTAINER_REGIMES = ("coherent", "p-el", "n-el")
+
+# Recognised decay final states. Validated up front: an unrecognised value used to leave
+# the decay-type flags holding the previous loop iteration's value.
+DECAY_PRODUCTS = ("e+e-", "mu+mu-", "photon")
 
 GENERATOR_ARGS = [
     # scope
@@ -380,24 +389,79 @@ class ModelContainer:
             else:
                 logger.warning("Parameters " + ", ".join(kwargs.keys()) + " will not be used.")
 
+    def _skip_reason(self, regime, nuclear_target, scope):
+        """Why this (regime, target) pair yields no case, or None to keep it.
+
+        Mirrors GenLauncher._skip_reason. The two are kept separate because
+        ModelContainer takes its targets from `nuclear_targets` while GenLauncher takes
+        them from the experiment; if a third caller ever needs this, factor it out.
+        """
+        if regime == "n-el" and nuclear_target.N < 1:
+            return f"{nuclear_target.name} has no neutrons"
+        if regime == "coherent" and not nuclear_target.is_nucleus:
+            return f"coherent scattering on {nuclear_target.name} is identical to p-el"
+        if regime == "coherent" and scope["NO_COH"]:
+            return "coherent disabled by nocoh"
+        if regime == "p-el" and scope["NO_PELASTIC"]:
+            return "proton-elastic disabled by nopelastic"
+        if regime == "n-el" and not scope["INCLUDE_NELASTIC"]:
+            return "neutron-elastic not requested (set include_nelastic=True)"
+        return None
+
+    def _validate_scope(self, scope):
+        """Reject an unusable configuration with an actionable message."""
+        required_non_empty = {
+            "SCATTERING_REGIMES": f"No scattering regime specified -- pass at least one of {MODEL_CONTAINER_REGIMES}.",
+            "DECAY_PRODUCTS": f"No visible decay products specified -- pass at least one of {sorted(DECAY_PRODUCTS)}.",
+            "HELICITIES": "No helicity structure allowed -- enable at least one of HC or HF (see noHC / noHF).",
+            "FLAVORS": "No projectile neutrino flavors specified -- pass at least one via nu_flavors.",
+        }
+        for key, message in required_non_empty.items():
+            if len(scope[key]) == 0:
+                logger.error(message)
+                raise ValueError(message)
+
+        unknown_regimes = [r for r in scope["SCATTERING_REGIMES"] if r not in MODEL_CONTAINER_REGIMES]
+        if unknown_regimes:
+            message = (
+                f"Unknown scattering regime(s) {unknown_regimes}; ModelContainer supports "
+                f"{list(MODEL_CONTAINER_REGIMES)}. The DIS regime needs a parton distribution set "
+                "and is only available through GenLauncher(scattering_regimes=['DIS'], dis_pdf=...)."
+            )
+            logger.error(message)
+            raise ValueError(message)
+
+        unknown_products = [d for d in scope["DECAY_PRODUCTS"] if d not in DECAY_PRODUCTS]
+        if unknown_products:
+            # Previously an unrecognised product left decays_to_dilepton/singlephoton
+            # holding the PREVIOUS loop iteration's value, silently building the wrong
+            # decay class instead of reaching the error below it.
+            message = f"Unknown decay product(s) {unknown_products}; choose from {sorted(DECAY_PRODUCTS)}."
+            logger.error(message)
+            raise ValueError(message)
+
     def _create_all_model_cases(self, **kwargs):
-        """Create ups_case and decay_case objects
+        """Build the upscattering and decay process objects for every combination.
+
+        The combinations are the Cartesian product of projectile flavor, upscattered HNL,
+        outgoing neutrino, decay product, nuclear target, scattering regime and helicity,
+        minus those that are physically empty (see :meth:`_skip_reason`). Cases are keyed
+        so that repeats collapse rather than being rebuilt.
+
+        The iteration order matches the original nested loops; it determines which of two
+        otherwise-identical keys is kept.
 
         Args:
-            **kwargs:
-                FLAVORS (list):             input flavors for projectiles ['nu_e','nu_mu','nu_tau','nu_e_bar','nu_mu_bar','nu_tau_bar']
-                UPSCATTERED_NUS (list):     dark NU in upscattering process
-                OUTFOING_NUS (list):        output flavors
-                SCATTERING_REGIMES (list):  regimes of scattering process (coherent, p-el, n-el)
-                INCLUDE_HC (bool):          flag to include helicity conserving case
-                INCLUDE_HF (bool):          flag to include helicity flipping case
-                NO_COH (bool):              flag to skip coherent case
-                NO_PELASTIC (bool):         flag to skip proton elastic case
-                INCLUDE_NELASTIC (bool):         flag to skip neutron elastic case
-                DECAY_PRODUCTS (list):      decay processes to include
-        """
+            **kwargs: overrides for the scope keys below. Unknown keys are rejected rather
+                than silently ignored.
 
-        # Default values
+        Returns:
+            tuple[dict, dict]: (ups_cases, dec_cases), keyed by their defining arguments.
+
+        Raises:
+            ValueError: if the configuration is empty, or names an unknown scattering
+                regime or decay product.
+        """
         scope = {
             "NO_COH": self.nocoh,
             "NO_PELASTIC": self.nopelastic,
@@ -407,122 +471,86 @@ class ModelContainer:
             "UPSCATTERED_NUS": self.upscattered_nus,
             "OUTGOING_NUS": self.outgoing_nus,
             "DECAY_PRODUCTS": [self.decay_product],
-            "SCATTERING_REGIMES": ["coherent", "p-el", "n-el"],
+            "SCATTERING_REGIMES": list(MODEL_CONTAINER_REGIMES),
             "NUCLEAR_TARGETS": [NuclearTarget(_t) for _t in self.nuclear_targets],
         }
-        # override default with kwargs
+
+        unknown_keys = sorted(set(kwargs) - set(scope))
+        if unknown_keys:
+            message = f"Unknown argument(s) {unknown_keys} to _create_all_model_cases; expected {sorted(scope)}."
+            logger.error(message)
+            raise ValueError(message)
         scope.update(kwargs)
 
-        if len(scope["SCATTERING_REGIMES"]) == 0:
-            logger.error("No scattering regime found -- please specify at least one.")
-            raise ValueError
-        if len(scope["DECAY_PRODUCTS"]) == 0:
-            logger.error("No visible decay products found -- please specify at least one final state (e+e-, mu+mu- or photon).")
-            raise ValueError
-        if len(scope["HELICITIES"]) == 0:
-            logger.error("No helicity structure was allowed -- please allow at least one type: HC or HF.")
-            raise ValueError
-        if len(scope["FLAVORS"]) == 0:
-            logger.error("No projectile neutrino flavors specified -- please specify at least one.")
-            raise ValueError
+        self._validate_scope(scope)
 
-        # create instances of all MC cases of interest
         logger.debug("Creating instances of MC cases:")
         self.ups_cases = {}
         self.dec_cases = {}
-        # neutrino flavor initiating scattering
-        for flavor in scope["FLAVORS"]:
-            # neutrino produced in upscattering
-            for nu_upscattered in scope["UPSCATTERED_NUS"]:
-                # neutrino produced in the subsequent decay
-                for nu_outgoing in scope["OUTGOING_NUS"]:
-                    # final state to consider in decay process
-                    for decay_product in scope["DECAY_PRODUCTS"]:
-                        # skip cases with obviously forbidden decay
-                        if np.abs(nu_outgoing.pdgid) >= np.abs(nu_upscattered.pdgid):
-                            continue
-                        # material on which upscattering happened
-                        for nuclear_target in scope["NUCLEAR_TARGETS"]:
-                            # scattering regime to use
-                            for scattering_regime in scope["SCATTERING_REGIMES"]:
-                                # skip disallowed regimes
-                                if ((scattering_regime in ["n-el"]) and (nuclear_target.N < 1)) or (  # no neutrons
-                                    (scattering_regime in ["coherent"]) and (not nuclear_target.is_nucleus)
-                                ):  # coherent = p-el for hydrogen
-                                    continue
-                                elif (
-                                    (scattering_regime in ["coherent"] and scope["NO_COH"])
-                                    or (scattering_regime in ["p-el"] and scope["NO_PELASTIC"])
-                                    or (scattering_regime in ["n-el"])
-                                    and (not scope["INCLUDE_NELASTIC"])  # do not include n-el
-                                ):
-                                    continue
-                                else:
-                                    for helicity in scope["HELICITIES"]:
-                                        # Upscattering process
-                                        ups_args = {
-                                            "nuclear_target": nuclear_target,
-                                            "scattering_regime": scattering_regime,
-                                            "nu_projectile": flavor,
-                                            "nu_upscattered": nu_upscattered,
-                                            "helicity": helicity,
-                                        }
-                                        ups_key = tuple(ups_args.values())
-                                        ups_case = dn.processes.UpscatteringProcess(
-                                            nu_projectile=ups_args["nu_projectile"],
-                                            nu_upscattered=ups_args["nu_upscattered"],
-                                            nuclear_target=ups_args["nuclear_target"],
-                                            scattering_regime=ups_args["scattering_regime"],
-                                            helicity=ups_args["helicity"],
-                                            TheoryModel=self.bsm_model,
-                                        )
-                                        if ups_key not in self.ups_cases.keys():
-                                            self.ups_cases[ups_key] = ups_case
+        skipped = Counter()
 
-                                        # Decay process
-                                        decay_args = {
-                                            "nu_parent": nu_upscattered,
-                                            "nu_daughter": nu_outgoing,
-                                            "h_parent": ups_case.h_upscattered,
-                                            "decay_product": decay_product,
-                                        }
-                                        dec_key = tuple(decay_args.values())
-                                        if decay_product == "e+e-":
-                                            decay_pdg = dn.pdg.electron
-                                            decays_to_dilepton = True
-                                            decays_to_singlephoton = False
+        combinations = itertools.product(
+            scope["FLAVORS"],
+            scope["UPSCATTERED_NUS"],
+            scope["OUTGOING_NUS"],
+            scope["DECAY_PRODUCTS"],
+            scope["NUCLEAR_TARGETS"],
+            scope["SCATTERING_REGIMES"],
+            scope["HELICITIES"],
+        )
+        for flavor, nu_upscattered, nu_outgoing, decay_product, nuclear_target, regime, helicity in combinations:
+            # the HNL must be heavier than what it decays into
+            if abs(nu_outgoing.pdgid) >= abs(nu_upscattered.pdgid):
+                continue
 
-                                        elif decay_product == "mu+mu-":
-                                            decay_pdg = dn.pdg.muon
-                                            decays_to_dilepton = True
-                                            decays_to_singlephoton = False
+            reason = self._skip_reason(regime, nuclear_target, scope)
+            if reason is not None:
+                skipped[f"{regime} on {nuclear_target.name}: {reason}"] += 1
+                continue
 
-                                        elif decay_product == "photon":
-                                            decay_pdg = dn.pdg.photon
-                                            decays_to_dilepton = False
-                                            decays_to_singlephoton = True
+            ups_key = (nuclear_target, regime, flavor, nu_upscattered, helicity)
+            ups_case = dn.processes.UpscatteringProcess(
+                nu_projectile=flavor,
+                nu_upscattered=nu_upscattered,
+                nuclear_target=nuclear_target,
+                scattering_regime=regime,
+                helicity=helicity,
+                TheoryModel=self.bsm_model,
+            )
+            self.ups_cases.setdefault(ups_key, ups_case)
 
-                                        if decays_to_dilepton:
-                                            decay_case = dn.processes.FermionDileptonDecay(
-                                                nu_parent=decay_args["nu_parent"],
-                                                nu_daughter=decay_args["nu_daughter"],
-                                                final_lepton1=decay_pdg,
-                                                final_lepton2=-decay_pdg,
-                                                h_parent=decay_args["h_parent"],
-                                                TheoryModel=self.bsm_model,
-                                            )
-                                        elif decays_to_singlephoton:
-                                            decay_case = dn.processes.FermionSinglePhotonDecay(
-                                                nu_parent=decay_args["nu_parent"],
-                                                nu_daughter=decay_args["nu_daughter"],
-                                                h_parent=decay_args["h_parent"],
-                                                TheoryModel=self.bsm_model,
-                                            )
-                                        else:
-                                            logger.error("Error! Could not determine what type of decay class to use.")
-                                            raise ValueError
-                                        if dec_key not in self.dec_cases.keys():
-                                            self.dec_cases[dec_key] = decay_case
+            dec_key = (nu_upscattered, nu_outgoing, ups_case.h_upscattered, decay_product)
+            if dec_key not in self.dec_cases:
+                self.dec_cases[dec_key] = self._make_decay_case(nu_upscattered, nu_outgoing, ups_case.h_upscattered, decay_product)
+
+        for reason, count in skipped.items():
+            logger.debug(f"Skipped {count} case(s): {reason}")
+        if not self.ups_cases:
+            # Not an error: nuclear_targets defaults to [], so an empty result is the
+            # documented state of a freshly constructed ModelContainer.
+            logger.warning("No upscattering cases were created -- is `nuclear_targets` set?")
+
+        return self.ups_cases, self.dec_cases
+
+    def _make_decay_case(self, nu_parent, nu_daughter, h_parent, decay_product):
+        """Build the decay process matching `decay_product` (validated by _validate_scope)."""
+        if decay_product == "photon":
+            return dn.processes.FermionSinglePhotonDecay(
+                nu_parent=nu_parent,
+                nu_daughter=nu_daughter,
+                h_parent=h_parent,
+                TheoryModel=self.bsm_model,
+            )
+        # resolved here rather than at import time to keep module import order simple
+        decay_pdg = {"e+e-": dn.pdg.electron, "mu+mu-": dn.pdg.muon}[decay_product]
+        return dn.processes.FermionDileptonDecay(
+            nu_parent=nu_parent,
+            nu_daughter=nu_daughter,
+            final_lepton1=decay_pdg,
+            final_lepton2=-decay_pdg,
+            h_parent=h_parent,
+            TheoryModel=self.bsm_model,
+        )
 
         return self.ups_cases, self.dec_cases
 
