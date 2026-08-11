@@ -1,5 +1,7 @@
+import itertools
 import logging
 import os
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +14,10 @@ from DarkNews.AssignmentParser import AssignmentParser
 logger = logging.getLogger("logger.DarkNews")
 prettyprinter = logging.getLogger("prettyprinter.DarkNews")
 
+
+# Scattering regimes DarkNews can compute. Validated up front so a typo fails here with a
+# clear message instead of surfacing later as a missing attribute inside processes.py.
+VALID_SCATTERING_REGIMES = ("coherent", "p-el", "n-el", "DIS")
 
 GENERATOR_ARGS = [
     # scope
@@ -494,24 +500,82 @@ class GenLauncher:
             self._dis_pdf_resolved = dn_pdf.mkPDF(self.dis_pdf)
         return self._dis_pdf_resolved
 
+    def _skip_reason(self, regime, nuclear_target, scope):
+        """Why this (regime, target) pair produces no MC case, or None to keep it.
+
+        Two different kinds of skip live here, and the distinction matters when reading
+        a log: some combinations are physically empty (a target with no neutrons cannot
+        scatter neutron-elastically; "coherent" on hydrogen IS proton-elastic), while
+        others are simply switched off by the user.
+        """
+        if regime == "n-el" and nuclear_target.N < 1:
+            return f"{nuclear_target.name} has no neutrons"
+        if regime == "coherent" and not nuclear_target.is_nucleus:
+            return f"coherent scattering on {nuclear_target.name} is identical to p-el"
+        if regime == "coherent" and scope["NO_COH"]:
+            return "coherent disabled by nocoh"
+        if regime == "p-el" and scope["NO_PELASTIC"]:
+            return "proton-elastic disabled by nopelastic"
+        if regime == "n-el" and not scope["INCLUDE_NELASTIC"]:
+            return "neutron-elastic not requested (set include_nelastic=True)"
+        return None
+
+    def _validate_scope(self, scope):
+        """Reject an unusable configuration up front, with an actionable message.
+
+        Every one of these used to be a bare ``raise ValueError`` whose explanation went
+        only to the logger, so the exception itself carried nothing.
+        """
+        required_non_empty = {
+            "SCATTERING_REGIMES": f"No scattering regime specified -- pass at least one of {VALID_SCATTERING_REGIMES} via scattering_regimes.",
+            "DECAY_PRODUCTS": "No visible decay products specified -- pass at least one final state (e+e-, mu+mu- or photon).",
+            "HELICITIES": "No helicity structure allowed -- enable at least one of HC or HF (see noHC / noHF).",
+            "FLAVORS": "No projectile neutrino flavors specified -- pass at least one via nu_flavors.",
+        }
+        for key, message in required_non_empty.items():
+            if len(scope[key]) == 0:
+                logger.error(message)
+                raise ValueError(message)
+
+        unknown_regimes = [r for r in scope["SCATTERING_REGIMES"] if r not in VALID_SCATTERING_REGIMES]
+        if unknown_regimes:
+            # Previously a typo here sailed through to processes.py, which only logs and
+            # then dies later on a missing attribute.
+            message = f"Unknown scattering regime(s) {unknown_regimes}; choose from {list(VALID_SCATTERING_REGIMES)}."
+            logger.error(message)
+            raise ValueError(message)
+
+        if "DIS" in scope["SCATTERING_REGIMES"] and self.dis_pdf is None:
+            message = (
+                "The DIS regime needs a parton distribution set, but no `dis_pdf` was given. "
+                "Pass a set name (e.g. dis_pdf='CT18NNLO') or a DarkNews.pdf.PDFSet. Install a "
+                "set once with DarkNews.pdf.install_set('CT18NNLO'); DarkNews does not bundle them."
+            )
+            logger.error(message)
+            raise ValueError(message)
+
     def _create_all_MC_cases(self, **kwargs):
-        """Create MC_events objects and run the MC computations
+        """Build one MC_events object per physical combination to be generated.
+
+        The combinations are the Cartesian product of projectile flavor, upscattered HNL,
+        outgoing neutrino, decay product, nuclear target, scattering regime and helicity,
+        minus the ones that are kinematically or physically empty (see :meth:`_skip_reason`).
+
+        NOTE: the iteration order is load-bearing. Every MC_events shares ``self.rng``, so
+        reordering the cases changes which random numbers each one draws and therefore the
+        generated events. The order below matches the original nested loops exactly.
 
         Args:
-            **kwargs:
-                FLAVORS (list):             input flavors for projectiles ['nu_e','nu_mu','nu_tau','nu_e_bar','nu_mu_bar','nu_tau_bar']
-                UPSCATTERED_NUS (list):     dark NU in upscattering process
-                OUTFOING_NUS (list):        output flavors
-                SCATTERING_REGIMES (list):  regimes of scattering process (coherent, p-el, n-el)
-                INCLUDE_HC (bool):          flag to include helicity conserving case
-                INCLUDE_HF (bool):          flag to include helicity flipping case
-                NO_COH (bool):              flag to skip coherent case
-                NO_PELASTIC (bool):         flag to skip proton elastic case
-                INCLUDE_NELASTIC (bool):         flag to skip neutron elastic case
-                DECAY_PRODUCTS (list):      decay processes to include
-        """
+            **kwargs: overrides for the scope keys listed in ``scope`` below. Unknown keys
+                are rejected rather than silently ignored.
 
-        # Default values
+        Returns:
+            list[DarkNews.MC.MC_events]: one entry per combination to generate.
+
+        Raises:
+            ValueError: if the configuration is empty, names an unknown scattering regime,
+                requests DIS without a PDF set, or yields no cases at all.
+        """
         scope = {
             "NO_COH": self.nocoh,
             "NO_PELASTIC": self.nopelastic,
@@ -523,84 +587,73 @@ class GenLauncher:
             "DECAY_PRODUCTS": [self.decay_product],
             "SCATTERING_REGIMES": list(self.scattering_regimes),
         }
-        # override default with kwargs
+
+        unknown_keys = sorted(set(kwargs) - set(scope))
+        if unknown_keys:
+            # scope.update(kwargs) used to accept these silently, so a misspelled key
+            # simply had no effect.
+            message = f"Unknown argument(s) {unknown_keys} to _create_all_MC_cases; expected {sorted(scope)}."
+            logger.error(message)
+            raise ValueError(message)
         scope.update(kwargs)
 
-        if len(scope["SCATTERING_REGIMES"]) == 0:
-            logger.error("No scattering regime found -- please specify at least one.")
-            raise ValueError
-        if "DIS" in scope["SCATTERING_REGIMES"] and self.dis_pdf is None:
-            logger.error("The DIS regime needs a parton distribution set.")
-            raise ValueError(
-                "SCATTERING_REGIMES includes 'DIS' but no `dis_pdf` was given. Pass a set name "
-                "(e.g. dis_pdf='CT18NNLO') or a DarkNews.pdf.PDFSet. Install a set once with "
-                "DarkNews.pdf.install_set('CT18NNLO'); DarkNews does not bundle PDF sets."
-            )
-        if len(scope["DECAY_PRODUCTS"]) == 0:
-            logger.error("No visible decay products found -- please specify at least one final state (e+e-, mu+mu- or photon).")
-            raise ValueError
-        if len(scope["HELICITIES"]) == 0:
-            logger.error("No helicity structure was allowed -- please allow at least one type: HC or HF.")
-            raise ValueError
-        if len(scope["FLAVORS"]) == 0:
-            logger.error("No projectile neutrino flavors specified -- please specify at least one.")
-            raise ValueError
+        self._validate_scope(scope)
 
-        # create instances of all MC cases of interest
         logger.debug("Creating instances of MC cases:")
         self._dis_pdf_resolved = None
         self.gen_cases = []
-        # neutrino flavor initiating scattering
-        for flavor in scope["FLAVORS"]:
-            # neutrino produced in upscattering
-            for nu_upscattered in scope["UPSCATTERED_NUS"]:
-                # neutrino produced in the subsequent decay
-                for nu_outgoing in scope["OUTGOING_NUS"]:
-                    # final state to consider in decay process
-                    for decay_product in scope["DECAY_PRODUCTS"]:
-                        # skip cases with obviously forbidden decay
-                        if np.abs(nu_outgoing.pdgid) >= np.abs(nu_upscattered.pdgid):
-                            continue
-                        # material on which upscattering happened
-                        for nuclear_target in self.experiment.NUCLEAR_TARGETS:
-                            # scattering regime to use
-                            for scattering_regime in scope["SCATTERING_REGIMES"]:
-                                # skip disallowed regimes
-                                if ((scattering_regime in ["n-el"]) and (nuclear_target.N < 1)) or (  # no neutrons
-                                    (scattering_regime in ["coherent"]) and (not nuclear_target.is_nucleus)
-                                ):  # coherent = p-el for hydrogen
-                                    continue
-                                elif (
-                                    (scattering_regime in ["coherent"] and scope["NO_COH"])
-                                    or (scattering_regime in ["p-el"] and scope["NO_PELASTIC"])
-                                    or (scattering_regime in ["n-el"])
-                                    and (not scope["INCLUDE_NELASTIC"])  # do not include n-el
-                                ):
-                                    continue
-                                else:
-                                    for helicity in scope["HELICITIES"]:
-                                        # bundle arguments of MC_events here
-                                        args = {
-                                            "nuclear_target": nuclear_target,
-                                            "scattering_regime": scattering_regime,
-                                            "dis_pdf": self._resolve_dis_pdf() if scattering_regime == "DIS" else None,
-                                            "nu_projectile": flavor,
-                                            "nu_upscattered": nu_upscattered,
-                                            "nu_outgoing": nu_outgoing,
-                                            "decay_product": decay_product,
-                                            "helicity": helicity,
-                                        }
-                                        mc_case = dn.MC.MC_events(
-                                            self.experiment,
-                                            bsm_model=self.bsm_model,
-                                            enforce_prompt=self.enforce_prompt,
-                                            sparse=self.sparse,
-                                            rng=self.rng,
-                                            **args,
-                                        )
-                                        self.gen_cases.append(mc_case)
+        skipped = Counter()
 
-                                    logger.debug(f"Created an MC instance of {self.gen_cases[-1].underl_process_name}.")
+        combinations = itertools.product(
+            scope["FLAVORS"],
+            scope["UPSCATTERED_NUS"],
+            scope["OUTGOING_NUS"],
+            scope["DECAY_PRODUCTS"],
+            self.experiment.NUCLEAR_TARGETS,
+            scope["SCATTERING_REGIMES"],
+            scope["HELICITIES"],
+        )
+        for flavor, nu_upscattered, nu_outgoing, decay_product, nuclear_target, regime, helicity in combinations:
+            # the HNL must be heavier than what it decays into
+            if abs(nu_outgoing.pdgid) >= abs(nu_upscattered.pdgid):
+                continue
+
+            reason = self._skip_reason(regime, nuclear_target, scope)
+            if reason is not None:
+                skipped[f"{regime} on {nuclear_target.name}: {reason}"] += 1
+                continue
+
+            mc_case = dn.MC.MC_events(
+                self.experiment,
+                bsm_model=self.bsm_model,
+                enforce_prompt=self.enforce_prompt,
+                sparse=self.sparse,
+                rng=self.rng,
+                nuclear_target=nuclear_target,
+                scattering_regime=regime,
+                dis_pdf=self._resolve_dis_pdf() if regime == "DIS" else None,
+                nu_projectile=flavor,
+                nu_upscattered=nu_upscattered,
+                nu_outgoing=nu_outgoing,
+                decay_product=decay_product,
+                helicity=helicity,
+            )
+            self.gen_cases.append(mc_case)
+            logger.debug(f"Created an MC instance of {mc_case.underl_process_name}.")
+
+        for reason, count in skipped.items():
+            logger.debug(f"Skipped {count} case(s): {reason}")
+
+        if not self.gen_cases:
+            # Previously this returned an empty list and failed further downstream with a
+            # much less informative error.
+            message = (
+                "No MC cases to generate: every combination of flavor, HNL, target, regime "
+                "and helicity was skipped. Check the HNL mass spectrum (the outgoing neutrino "
+                "must be lighter than the upscattered one) and the enabled scattering regimes."
+            )
+            logger.error(message)
+            raise ValueError(message)
 
         return self.gen_cases
 
