@@ -3,21 +3,22 @@
 
 Why this exists
 ---------------
-The physics regression tests in test_physics.py pin Monte-Carlo *integrals* --
-seeded event rates -- to 16 significant digits. That cannot hold across machines.
-The fixtures use neval=100, whose seed-to-seed spread is about 10% (1 sigma), so the
-stored value is one draw from a wide distribution: a 1-ulp difference in libm's exp()
-on another platform reshuffles which samples land where, vegas adapts its grid
-differently, and the answer moves by orders of magnitude more than the 1e-3 tolerance.
-That is why those tests are gated to a single macOS version -- which in practice
-disables all physics regression coverage everywhere else, including CI.
+test_physics.py pins seeded Monte-Carlo *integrals* -- whole event rates. Those are
+reproducible (the generation is fully and portably seeded), but they are coarse: a
+single number per configuration, dominated by whichever diagram happens to be largest.
+A sign error in an interference term, or a broken form factor in one regime, can hide
+inside a rate that still lands within tolerance.
 
-This module tests the same physics without the integrator. It evaluates
-dsigma/dQ2 at FIXED points in (Enu, Q2), so there is no sampling and no vegas
-adaptation to amplify anything. The only platform freedom left is 1-2 ulp in the
-exp/sqrt inside the form factors, i.e. ~1e-15 relative -- so the tolerance below is
-still around five orders of magnitude tighter than the integral-based tests, while
-being reproducible anywhere.
+This module is the fine-grained net. It evaluates dsigma/dQ2 at FIXED points in
+(Enu, Q2) -- no sampling, no integrator, no adaptive state -- across every model,
+target, regime and helicity, plus the DIS regime through dis_diff_xsec_total. The only
+platform freedom is 1-2 ulp in the exp/sqrt inside the form factors (~1e-15 relative),
+so it asserts at 1e-10: five orders tighter than the rate tests, and reproducible
+anywhere. It is also fast (well under a second), because nothing is integrated.
+
+Coverage is enforced, not assumed: test_every_diagram_is_exercised checks that each
+implemented squared/interference term is actually non-zero somewhere in the reference
+set. Six of the eleven were dead until the mass_mixed and full_portal cases were added.
 
 Regenerating
 ------------
@@ -50,6 +51,24 @@ CASES = {
     "scalar_heavy": dict(name="scalar_h", m4=0.200, s_mu4=1e-3, Umu4=0.0, theta=1e-3, mhprime=1.25, epsilon=0.0, gD=0.0),
     "scalar_light": dict(name="scalar_l", m4=0.200, s_mu4=1e-3, Umu4=0.0, theta=1e-3, mhprime=0.03, epsilon=0.0, gD=0.0),
     "generic": dict(name="generic", m4=0.200, d_mu4=1e-3, c_mu4=1e-3, s_mu4=1e-3, mzprime=1.25, mhprime=1.25),
+    # Z-Z' MASS mixing: the only way to reach MassMix_SQR / MassMix_NC_inter /
+    # KinMix_MassMix_inter, which epsilonZ = 0 leaves identically zero.
+    "mass_mixed": dict(name="mass_mixed", m4=0.200, epsilon=1e-3, epsilonZ=1e-3, Umu4=1e-3, mzprime=1.25),
+    # every portal on at once -- the scalar interference terms (Scalar_NC_inter,
+    # Scalar_KinMix_inter, Scalar_MassMix_inter) need a scalar coupling AND a
+    # vector/NC partner simultaneously, which the scalar-only cases above switch off.
+    "full_portal": dict(
+        name="full_portal",
+        m4=0.200,
+        epsilon=1e-3,
+        epsilonZ=1e-3,
+        Umu4=1e-3,
+        s_mu4=1e-3,
+        theta=1e-3,
+        mu_tr_mu4=2e-6,
+        mzprime=1.25,
+        mhprime=1.25,
+    ),
 }
 
 
@@ -80,6 +99,130 @@ def _evaluate(case, target_name, regime, helicity, Enu, q2_fractions):
         return None
     Q2 = np.array([q2min * (q2max / q2min) ** f for f in q2_fractions])
     return np.atleast_1d(np.asarray(proc.diff_xsec_Q2(Enu, Q2, diagrams=["total"]), dtype=float))
+
+
+def _reference_toy_pdf():
+    """Deterministic analytic PDF, so the DIS amplitudes get golden-value coverage
+    without needing a downloaded grid set. MUST match the definition in
+    tests/data/generate_amplitude_references.py."""
+    from DarkNews.pdf import CallablePDF
+
+    def xf(pid, x, Q2):
+        xa = np.asarray(x, dtype=float)
+        if abs(pid) in (1, 2):
+            return 0.3 * (1.0 - xa) ** 3
+        return 0.05 * (1.0 - xa) ** 5
+
+    return CallablePDF(xf)
+
+
+def _evaluate_dis(case, helicity, Enu, dis_xy):
+    """Recompute one DIS reference point (summed over every DIS channel the model has)."""
+    from DarkNews.integrands import dis_diff_xsec_total
+
+    model = dn.model.ThreePortalModel(**CASES[case])
+    proc = dn.UpscatteringProcess(
+        nu_projectile=dn.pdg.numu,
+        nu_upscattered=model.neutrino4,
+        nuclear_target=dn.detector.NuclearTarget("O16"),
+        scattering_regime="DIS",
+        TheoryModel=model,
+        helicity=helicity,
+        dis_pdf=_reference_toy_pdf(),
+    )
+    xs = np.array([p[0] for p in dis_xy])
+    ys = np.array([p[1] for p in dis_xy])
+    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+        return np.atleast_1d(np.asarray(dis_diff_xsec_total(np.full_like(xs, Enu), xs, ys, proc), dtype=float))
+
+
+def test_dis_amplitudes_match_reference_values():
+    """Golden-value coverage for the DIS regime, which diff_xsec_Q2 cannot reach.
+
+    Covers the dipole, neutral-current and Z' DIS channels together via
+    dis_diff_xsec_total, i.e. exactly what the generator sums.
+    """
+    data = _load_references()
+    dis_xy = [tuple(p) for p in data.get("dis_xy", [])]
+    references = data.get("dis_values", {})
+    assert references, "reference file contains no DIS points"
+
+    failures = []
+    for key, expected in references.items():
+        case, helicity, energy = key.split("|")
+        got = _evaluate_dis(case, helicity, float(energy), dis_xy)
+        expected_arr = np.asarray(expected, dtype=float)
+        if got.shape != expected_arr.shape:
+            failures.append(f"{key}: shape {got.shape} != {expected_arr.shape}")
+            continue
+        with np.errstate(invalid="ignore", divide="ignore"):
+            worst = float(np.nanmax(np.abs(got / expected_arr - 1.0)))
+        if not np.all(np.isfinite(got)):
+            failures.append(f"{key}: non-finite {got}")
+        elif worst > RTOL:
+            failures.append(f"{key}: max rel diff {worst:.3e} > {RTOL:.0e}\n    got      {got}\n    expected {expected_arr}")
+
+    assert not failures, f"{len(failures)} of {len(references)} DIS reference points changed:\n" + "\n".join(failures[:10])
+
+
+# Every squared and interference term the amplitude code implements. If a new one is
+# added, it belongs here and in a CASES entry that switches it on -- otherwise the
+# golden-value net silently never touches it.
+ALL_DIAGRAMS = (
+    "TMM_SQR",
+    "NC_SQR",
+    "KinMix_SQR",
+    "MassMix_SQR",
+    "Scalar_SQR",
+    "KinMix_NC_inter",
+    "MassMix_NC_inter",
+    "KinMix_MassMix_inter",
+    "Scalar_NC_inter",
+    "Scalar_KinMix_inter",
+    "Scalar_MassMix_inter",
+)
+
+
+def test_every_diagram_is_exercised():
+    """Each implemented diagram must be non-zero for at least one reference case.
+
+    A regression net that never evaluates a diagram cannot detect a bug in it. Six of
+    these were dead before the mass_mixed and full_portal cases were added: the
+    MassMix terms need epsilonZ != 0, and the Scalar interference terms need a scalar
+    coupling and a vector/NC partner switched on simultaneously.
+    """
+    target = dn.detector.NuclearTarget("C12")
+    Enu = 20.0
+    exercised = {}
+    for case, kwargs in CASES.items():
+        model = dn.model.ThreePortalModel(**kwargs)
+        for regime in ("coherent", "p-el"):
+            for helicity in ("conserving", "flipping"):
+                proc = dn.UpscatteringProcess(
+                    nu_projectile=dn.pdg.numu,
+                    nu_upscattered=model.neutrino4,
+                    nuclear_target=target,
+                    scattering_regime=regime,
+                    TheoryModel=model,
+                    helicity=helicity,
+                )
+                M = proc.target.mass
+                q2min = dn.phase_space.upscattering_Q2min(Enu, proc.m_ups, M)
+                q2max = dn.phase_space.upscattering_Q2max(Enu, proc.m_ups, M)
+                Q2 = np.geomspace(q2min, q2max, 4)
+                s_mand = M**2 + 2 * Enu * M
+                t = -Q2
+                u = 2 * M**2 + proc.m_ups**2 - s_mand - t
+                contributions = dn.amplitudes.upscattering_dxsec_dQ2([s_mand, t, u], proc, diagrams=["all"])
+                if not isinstance(contributions, dict):
+                    continue
+                for name, value in contributions.items():
+                    if name != "total" and np.any(np.abs(np.atleast_1d(value)) > 0):
+                        exercised.setdefault(name, set()).add(case)
+
+    with assert_all() as errors:
+        for diagram in ALL_DIAGRAMS:
+            errors.append(soft_assert(diagram in exercised, f"no reference case exercises the {diagram!r} diagram -- it is untested"))
 
 
 def test_amplitudes_match_reference_values():
