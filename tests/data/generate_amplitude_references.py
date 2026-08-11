@@ -48,6 +48,8 @@ CASES = {
 }
 
 REGIMES = ("coherent", "p-el", "n-el")
+# nu and nubar differ by the sign of the parity-odd vector x axial interference.
+PROJECTILES = ("numu", "numubar")
 HELICITIES = ("conserving", "flipping")
 TARGETS = ("C12", "Ar40")
 ENERGIES = (0.5, 2.0, 20.0, 500.0, 1e5)
@@ -61,33 +63,34 @@ for case, kwargs in CASES.items():
         target = dn.detector.NuclearTarget(target_name)
         for regime in REGIMES:
             for helicity in HELICITIES:
-                proc = dn.UpscatteringProcess(
-                    nu_projectile=dn.pdg.numu,
-                    nu_upscattered=model.neutrino4,
-                    nuclear_target=target,
-                    scattering_regime=regime,
-                    TheoryModel=model,
-                    helicity=helicity,
-                )
-                M = proc.target.mass
-                for Enu in ENERGIES:
-                    if Enu < proc.Ethreshold:
-                        continue
-                    q2min = dn.phase_space.upscattering_Q2min(Enu, proc.m_ups, M)
-                    q2max = dn.phase_space.upscattering_Q2max(Enu, proc.m_ups, M)
-                    if not np.isfinite(q2min) or not np.isfinite(q2max) or q2max <= q2min:
-                        continue
-                    # geometric placement inside the physical range
-                    Q2 = np.array([q2min * (q2max / q2min) ** f for f in Q2_FRACTIONS])
-                    s = M**2 + 2 * Enu * M
-                    t = -Q2
-                    u = 2 * M**2 + proc.m_ups**2 - s - t
-                    val = proc.diff_xsec_Q2(Enu, Q2, diagrams=["total"])
-                    val = np.atleast_1d(np.asarray(val, dtype=float))
-                    if not np.all(np.isfinite(val)) or np.all(val == 0):
-                        continue
-                    key = f"{case}|{target_name}|{regime}|{helicity}|{Enu:g}"
-                    refs[key] = [float(v) for v in val]
+                for projectile in PROJECTILES:
+                    proc = dn.UpscatteringProcess(
+                        nu_projectile=getattr(dn.pdg, projectile),
+                        nu_upscattered=model.neutrino4,
+                        nuclear_target=target,
+                        scattering_regime=regime,
+                        TheoryModel=model,
+                        helicity=helicity,
+                    )
+                    M = proc.target.mass
+                    for Enu in ENERGIES:
+                        if Enu < proc.Ethreshold:
+                            continue
+                        q2min = dn.phase_space.upscattering_Q2min(Enu, proc.m_ups, M)
+                        q2max = dn.phase_space.upscattering_Q2max(Enu, proc.m_ups, M)
+                        if not np.isfinite(q2min) or not np.isfinite(q2max) or q2max <= q2min:
+                            continue
+                        # geometric placement inside the physical range
+                        Q2 = np.array([q2min * (q2max / q2min) ** f for f in Q2_FRACTIONS])
+                        s = M**2 + 2 * Enu * M
+                        t = -Q2
+                        u = 2 * M**2 + proc.m_ups**2 - s - t
+                        val = proc.diff_xsec_Q2(Enu, Q2, diagrams=["total"])
+                        val = np.atleast_1d(np.asarray(val, dtype=float))
+                        if not np.all(np.isfinite(val)) or np.all(val == 0):
+                            continue
+                        key = f"{case}|{target_name}|{regime}|{helicity}|{projectile}|{Enu:g}"
+                        refs[key] = [float(v) for v in val]
 
 # ---- DIS regime -----------------------------------------------------------------
 # Uses a deterministic analytic toy PDF rather than a real grid set, so the DIS

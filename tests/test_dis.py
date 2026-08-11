@@ -417,6 +417,103 @@ def test_zprime_included_in_the_generator_dis_sum():
         )
 
 
+# ------------------------------------------------ neutrinos vs antineutrinos
+
+
+def test_antineutrino_flips_the_axial_sign():
+    """The projectile's lepton number must reach the amplitude.
+
+    pdg.get_lepton_index returns the DOUBLET index, identical for nu_mu and nu_mu_bar,
+    so the couplings alone cannot tell them apart; UpscatteringProcess carries the sign
+    separately.
+    """
+    model = ThreePortalModel(m4=0.01, Umu4=1e-3, epsilon=0.0, gD=0.0, mzprime=1.25)
+    kwargs = dict(
+        nu_upscattered=model.neutrino4,
+        nuclear_target=NuclearTarget("C12"),
+        scattering_regime="p-el",
+        TheoryModel=model,
+        helicity="conserving",
+    )
+    nu = UpscatteringProcess(nu_projectile=pdg.numu, **kwargs)
+    nubar = UpscatteringProcess(nu_projectile=pdg.numubar, **kwargs)
+
+    with assert_all() as errors:
+        errors.append(soft_assert(nu.projectile_axial_sign == +1.0, "a neutrino must carry axial sign +1"))
+        errors.append(soft_assert(nubar.projectile_axial_sign == -1.0, "an antineutrino must carry axial sign -1"))
+        errors.append(soft_assert(not nu.is_antineutrino and nubar.is_antineutrino, "is_antineutrino must follow the pdgid sign"))
+        # the couplings genuinely cannot distinguish them -- that is why the sign exists
+        errors.append(soft_assert(nu.Cij == nubar.Cij, "sanity: the NC coupling is doublet-indexed and so identical"))
+
+
+def test_nc_cross_sections_differ_for_antineutrinos():
+    """sigma(nubar) != sigma(nu) wherever a hadronic axial current exists.
+
+    Coherent scattering is the control: a spin-0 nucleus has F3_NC = 0, so there is no
+    parity-odd vector x axial interference and the two MUST stay identical.
+    """
+    Enu = 5.0
+
+    def sigma(regime, projectile):
+        """Integrated cross section. A crude sum over a dsigma/dQ2 grid will not do:
+        the parity-odd interference grows with Q2, so an unweighted sum over a
+        log-spaced grid is dominated by the small-Q2 end where nu and nubar agree."""
+        model = ThreePortalModel(m4=0.01, Umu4=1e-3, epsilon=0.0, gD=0.0, mzprime=1.25)
+        proc = UpscatteringProcess(
+            nu_projectile=projectile,
+            nu_upscattered=model.neutrino4,
+            nuclear_target=NuclearTarget("C12"),
+            scattering_regime=regime,
+            TheoryModel=model,
+            helicity="conserving",
+        )
+        return proc.scalar_total_xsec(Enu, NINT=8, NEVAL=8000, NINT_warmup=4, NEVAL_warmup=2000)
+
+    with assert_all() as errors:
+        coh = [sigma("coherent", p) for p in (pdg.numu, pdg.numubar)]
+        errors.append(
+            soft_assert(
+                abs(coh[1] / coh[0] - 1.0) < 1e-6,
+                f"coherent has no axial form factor, so nu and nubar must agree: got {coh[1] / coh[0]:.6f}",
+            )
+        )
+        for regime in ("p-el", "n-el"):
+            a, b = sigma(regime, pdg.numu), sigma(regime, pdg.numubar)
+            ratio = b / a
+            errors.append(soft_assert(0.5 < ratio < 0.95, f"{regime}: nubar/nu = {ratio:.3f} is outside the physically sensible range"))
+
+
+def test_nc_dis_antineutrino_ratio_is_physical():
+    """For NC DIS, sigma(nubar)/sigma(nu) ~ 0.5, rising towards 1 with energy.
+
+    The suppression is the (1-y)^2 weighting: a neutrino sees quarks unweighted and
+    antiquarks weighted, and vice versa. As the (symmetric) sea grows with energy the
+    ratio rises.
+    """
+    pdf = _real_pdf()
+    if pdf is None:
+        pytest.skip(f"none of {CANDIDATE_PDF_SETS} is installed")
+
+    def total(projectile, Enu):
+        model = ThreePortalModel(m4=1e-3, Umu4=1.0, epsilon=0.0, gD=0.0, mzprime=1.25)
+        proc = UpscatteringProcess(
+            nu_projectile=projectile,
+            nu_upscattered=model.neutrino4,
+            nuclear_target=NuclearTarget("O16"),
+            scattering_regime="DIS",
+            TheoryModel=model,
+            helicity="conserving",
+            dis_pdf=pdf,
+        )
+        return _total_generic(Enu, proc, amps.dis_diff_xsec_dxdy_NC, nx=40, ny=40)
+
+    ratios = [total(pdg.numubar, E) / total(pdg.numu, E) for E in (100.0, 1000.0)]
+    with assert_all() as errors:
+        for E, r in zip((100.0, 1000.0), ratios):
+            errors.append(soft_assert(0.35 < r < 0.75, f"NC DIS nubar/nu at {E:g} GeV should be ~0.5, got {r:.3f}"))
+        errors.append(soft_assert(ratios[1] > ratios[0], f"the ratio should rise with energy as the sea grows, got {ratios}"))
+
+
 # --------------------------------------------- coherent -> elastic -> DIS transition
 
 # Energies spanning the coherent -> elastic -> DIS handover.

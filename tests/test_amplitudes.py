@@ -79,11 +79,11 @@ def _load_references():
         return json.load(f)
 
 
-def _evaluate(case, target_name, regime, helicity, Enu, q2_fractions):
+def _evaluate(case, target_name, regime, helicity, projectile, Enu, q2_fractions):
     """Recompute one reference point. Returns None if the point is not physical."""
     model = dn.model.ThreePortalModel(**CASES[case])
     proc = dn.UpscatteringProcess(
-        nu_projectile=dn.pdg.numu,
+        nu_projectile=getattr(dn.pdg, projectile),
         nu_upscattered=model.neutrino4,
         nuclear_target=dn.detector.NuclearTarget(target_name),
         scattering_regime=regime,
@@ -239,8 +239,8 @@ def test_amplitudes_match_reference_values():
     failures = []
     checked = 0
     for key, expected in references.items():
-        case, target_name, regime, helicity, energy = key.split("|")
-        got = _evaluate(case, target_name, regime, helicity, float(energy), q2_fractions)
+        case, target_name, regime, helicity, projectile, energy = key.split("|")
+        got = _evaluate(case, target_name, regime, helicity, projectile, float(energy), q2_fractions)
         if got is None:
             failures.append(f"{key}: point became unphysical (kinematic limits changed?)")
             continue
@@ -269,10 +269,10 @@ def test_amplitude_evaluation_is_deterministic():
     data = _load_references()
     q2_fractions = data["q2_fractions"]
     key = next(iter(sorted(data["values"])))
-    case, target_name, regime, helicity, energy = key.split("|")
+    case, target_name, regime, helicity, projectile, energy = key.split("|")
 
-    first = _evaluate(case, target_name, regime, helicity, float(energy), q2_fractions)
-    second = _evaluate(case, target_name, regime, helicity, float(energy), q2_fractions)
+    first = _evaluate(case, target_name, regime, helicity, projectile, float(energy), q2_fractions)
+    second = _evaluate(case, target_name, regime, helicity, projectile, float(energy), q2_fractions)
     assert np.array_equal(first, second), f"repeated evaluation of {key} is not bit-identical: {first} vs {second}"
 
 
@@ -291,6 +291,8 @@ def test_reference_coverage():
             errors.append(soft_assert(case in seen_cases, f"no reference points for the {case!r} model"))
         for regime in ("coherent", "p-el", "n-el"):
             errors.append(soft_assert(regime in seen_regimes, f"no reference points for the {regime!r} regime"))
+        for projectile in ("numu", "numubar"):
+            errors.append(soft_assert(projectile in {k.split("|")[4] for k in references}, f"no reference points for a {projectile} projectile"))
         for helicity in ("conserving", "flipping"):
             errors.append(soft_assert(helicity in seen_helicities, f"no reference points for {helicity!r} helicity"))
         errors.append(soft_assert(len(references) > 100, f"reference set looks truncated: only {len(references)} points"))

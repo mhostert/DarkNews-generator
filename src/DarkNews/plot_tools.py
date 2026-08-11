@@ -17,6 +17,28 @@ fsize_annotate = 10
 std_figsize = (1.2 * 3.7, 1.6 * 2.3617)
 std_axes_form = [0.16, 0.15, 0.81, 0.76]
 
+CB_color_cycle = [
+    "#377eb8",
+    "#f781bf",
+    "#4daf4a",
+    "#999999",
+    "#ff7f00",
+    "#a65628",
+    "#984ea3",
+    "#e41a1c",
+    "#dede00",
+]
+# CB_color_cycle = [
+#     "#377eb8",
+#     "#ff7f00",
+#     "#4daf4a",
+#     "#f781bf",
+#     "#a65628",
+#     "#984ea3",
+#     "#999999",
+#     "#e41a1c",
+#     "#dede00",
+# ]
 
 # standard figure
 def std_fig(ax_form=std_axes_form, figsize=std_figsize, rasterized=False):
@@ -30,14 +52,14 @@ def std_fig(ax_form=std_axes_form, figsize=std_figsize, rasterized=False):
         "legend.loc": "best",
     }
     plt.rcParams["text.latex.preamble"] = r"\usepackage{amsmath}\usepackage{amssymb}"
-    rc("font", **{"family": "serif", "serif": ["Computer Modern"]})
+    rc("font", **{"family": "serif"})
     rc("text", usetex=True)
     rcParams.update(rcparams)
     matplotlib.rcParams["hatch.linewidth"] = 0.3
     fig = plt.figure(figsize=figsize)
     ax = fig.add_axes(ax_form, rasterized=rasterized)
     ax.patch.set_alpha(0.0)
-
+    plt.rcParams["axes.prop_cycle"] = plt.cycler(color=CB_color_cycle)
     return fig, ax
 
 

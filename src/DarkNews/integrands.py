@@ -59,7 +59,6 @@ class UpscatteringXsec(vg.BatchIntegrand):
             self.norm[key] = np.mean(val)
             # cannot normalize zero integrand
             if self.norm[key] == 0.0:
-                logger.warning("Warning: mean of integrand is zero. Vegas may break.")
                 self.norm[key] = 1
 
     def __call__(self, x, jac):

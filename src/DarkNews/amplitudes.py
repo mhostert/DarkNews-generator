@@ -146,7 +146,15 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
 
         FFNCf1 = target.F1_NC(Q2)
         FFNCf2 = target.F2_NC(Q2)
-        FFNCga = target.F3_NC(Q2)
+        # Antineutrino projectiles: |M|^2 = L_{mu nu} H^{mu nu}, and going nu -> nubar
+        # flips the sign of the ANTISYMMETRIC (epsilon-tensor) part of the leptonic
+        # tensor. Contracting, that flips exactly the terms linear in the hadronic axial
+        # current -- the parity-odd F1 x F3 interference -- while leaving F1^2 and F3^2
+        # alone. Flipping the hadronic axial current instead is therefore equivalent, and
+        # is a single sign here rather than a second set of amplitudes. This also covers
+        # the DIS regime, whose struck quark reaches the same expressions through
+        # _StruckQuark.F3_NC.
+        FFNCga = target.F3_NC(Q2) * process.projectile_axial_sign
         FFNCgp = 0.0
 
         FFscalar = FFf1

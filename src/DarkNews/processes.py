@@ -92,6 +92,14 @@ class UpscatteringProcess:
         else:
             logger.error(f"Error! Could not find helicity case {self.helicity}")
 
+        # Neutrino vs antineutrino. pdg.get_lepton_index returns the DOUBLET index, which
+        # is deliberately the same for nu_mu and nu_mu_bar, so the couplings below cannot
+        # distinguish them. The physical difference is the sign of the parity-odd
+        # vector x axial interference, which amplitudes.py applies by flipping the
+        # hadronic axial form factor with this sign (see the FFNCga assignment there).
+        self.is_antineutrino = int(nu_projectile.pdgid) < 0
+        self.projectile_axial_sign = -1.0 if self.is_antineutrino else +1.0
+
         self.Cij = TheoryModel.c_aj[pdg.get_lepton_index(nu_projectile), pdg.get_HNL_index(nu_upscattered)]
         self.Cji = self.Cij
         self.Vij = TheoryModel.d_aj[pdg.get_lepton_index(nu_projectile), pdg.get_HNL_index(nu_upscattered)]
