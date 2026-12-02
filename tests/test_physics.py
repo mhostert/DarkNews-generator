@@ -59,8 +59,15 @@ def test_MB_benchmarks(gen_simplest_benchmarks):
 
 
 def test_MB_SM(SM_gen):
-    expect = 0.03666960244288936
-    soft_compare(SM_gen.w_event_rate.sum(), expect, "seeded SM generation has changed!", tol=RATE_TOL)
+    # Re-minted. The previous value, 0.03666960244288936, was 4% off and nobody could have
+    # known: this test discarded soft_compare's verdict, so it passed whatever it got. The
+    # stale number was already wrong on main (0.03816789114 there, both before and after
+    # the packaging work); the 1.5e-9 difference from that is the catastrophic-cancellation
+    # fix in the amplitudes. Which earlier change moved it by 4% was not traced.
+    expect = 0.038167891084715064
+    # soft_compare RETURNS its verdict; without the assert this test could never fail.
+    outcome = soft_compare(SM_gen.w_event_rate.sum(), expect, "seeded SM generation has changed!", tol=RATE_TOL)
+    assert outcome == "Passed", outcome
 
 
 def test_MB_other_final_states(gen_other_final_states):

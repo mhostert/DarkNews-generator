@@ -296,3 +296,51 @@ def test_reference_coverage():
         for helicity in ("conserving", "flipping"):
             errors.append(soft_assert(helicity in seen_helicities, f"no reference points for {helicity!r} helicity"))
         errors.append(soft_assert(len(references) > 100, f"reference set looks truncated: only {len(references)} points"))
+
+
+# ---------------------------------------------------------------------------------------
+# The differential cross section must integrate to the total
+# ---------------------------------------------------------------------------------------
+# The golden values above pin diff_xsec_Q2 to itself, so they cannot tell a correct
+# amplitude from a consistently wrong one -- and for a long time they pinned a wrong one.
+# diff_xsec_Q2 built the Mandelstam u with m_ups where m_ups^2 belongs (fixed upstream in
+# PR #43), while the generator's integrands compute u themselves and were always right.
+# The two public routes to the same cross section therefore disagreed: mildly for the
+# helicity-conserving channels (0.3-3%), and wildly for the helicity-flipping vector
+# channels, where the old differential integrated to a NEGATIVE number hundreds of times
+# the true total. Tying the differential to the vegas total closes that gap for good.
+@pytest.mark.parametrize("case", ["dipole", "vector_heavy", "vector_light"])
+@pytest.mark.parametrize("regime", ["coherent", "p-el"])
+@pytest.mark.parametrize("helicity", ["conserving", "flipping"])
+def test_differential_xsec_integrates_to_the_total(case, regime, helicity):
+    from scipy.integrate import quad
+
+    from DarkNews import phase_space
+
+    Enu = 2.0
+    model = dn.model.ThreePortalModel(**CASES[case])
+    proc = dn.UpscatteringProcess(
+        nu_projectile=dn.pdg.numu,
+        nu_upscattered=model.neutrino4,
+        nuclear_target=dn.detector.NuclearTarget("C12"),
+        scattering_regime=regime,
+        TheoryModel=model,
+        helicity=helicity,
+    )
+
+    q2min = phase_space.upscattering_Q2min(Enu, proc.m_ups, proc.MA)
+    q2max = phase_space.upscattering_Q2max(Enu, proc.m_ups, proc.MA)
+
+    def integrand(log_q2):
+        q2 = np.exp(log_q2)
+        return float(proc.diff_xsec_Q2(Enu, np.array([q2]))[0]) * q2
+
+    # diff_xsec_Q2 already carries the constituent multiplicity (Z for p-el); the vegas
+    # total is per constituent.
+    quadrature = quad(integrand, np.log(q2min), np.log(q2max), limit=400, epsrel=1e-8)[0] / proc.target_multiplicity
+
+    np.random.seed(20261202)  # vegas draws from numpy's global stream here
+    total = proc.scalar_total_xsec(Enu, NINT=10, NEVAL=20000, NINT_warmup=5, NEVAL_warmup=2000)
+
+    assert total > 0 and quadrature > 0, f"cross sections must be positive: quadrature {quadrature:.4e}, vegas {total:.4e}"
+    assert abs(quadrature / total - 1.0) < 1e-3, f"integrated dsigma/dQ2 = {quadrature:.6e} but the vegas total is {total:.6e}"
