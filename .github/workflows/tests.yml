@@ -25,7 +25,25 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install cython
-          pip install tox tox-gh-actions
+          pip install tox tox-gh-actions parton
+      # The absolute-normalisation DIS tests (SM limit, arXiv:2204.10347 benchmark,
+      # regime handover) need a real PDF set and SKIP without one. DarkNews never
+      # bundles or auto-downloads PDF sets, so fetch one here: CT18NNLO, 67 MB, cached
+      # per OS. A failed download must not fail the job -- those tests then skip.
+      - name: Locate the PDF data directory
+        id: pdfdir
+        shell: bash
+        run: echo "dir=$(python -c 'import parton.io; print(parton.io.data_dir())')" >> "$GITHUB_OUTPUT"
+      - name: Cache the PDF set
+        id: pdfcache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pdfdir.outputs.dir }}
+          key: parton-CT18NNLO-${{ runner.os }}
+      - name: Download the PDF set
+        if: steps.pdfcache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: python -m parton install CT18NNLO
       - name: Test generator and physics output
         run: tox
       - name: Upload coverage to Codecov

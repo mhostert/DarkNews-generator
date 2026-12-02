@@ -64,6 +64,9 @@ testing = [
     "tox>=3.24",
     "pyarrow>=18.0.0",
     "pyhepmc>=2.16.1",
+    # PDF backend for the DIS tests; the tests that need an actual PDF set still skip
+    # unless one is installed (python -m parton install CT18NNLO).
+    "parton>=0.2.2",
 ]
 dev = [
     "ruff>=0.6",
