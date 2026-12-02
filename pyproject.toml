@@ -12,7 +12,7 @@ build-backend = "setuptools.build_meta"
 name = "DarkNews"
 description = "A lightweight nu-A scattering generator for heavy neutral lepton production"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [
@@ -24,7 +24,6 @@ authors = [
 classifiers = [
     "Programming Language :: Cython",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -50,7 +49,7 @@ Homepage = "https://github.com/mhostert/DarkNews-generator"
 Repository = "https://github.com/mhostert/DarkNews-generator"
 
 [project.optional-dependencies]
-# Floors chosen so wheels exist for CPython 3.10-3.13 and the packages are
+# Floors chosen so wheels exist for CPython 3.11-3.13 and the packages are
 # numpy-2 compatible: pyarrow>=18 (first with cp313 wheels), pyhepmc>=2.16.1
 # (first with cp312/cp313 wheels; older releases also trip on numpy>=2 via a
 # removed VisibleDeprecationWarning import).
@@ -100,7 +99,7 @@ testpaths = ["tests"]
 
 [tool.cibuildwheel]
 # Which interpreters to build for (see the CI matrix for the OS/arch dimension).
-build = "cp310-* cp311-* cp312-* cp313-*"
+build = "cp311-* cp312-* cp313-*"
 skip = ["*-musllinux_i686", "*_i686"]
 build-frontend = "build"
 # Smoke-test each built wheel: install it and run the core suite. Optional-output
@@ -111,7 +110,7 @@ test-command = "pytest {project}/tests -o addopts=''"
 
 [tool.ruff]
 line-length = 160
-target-version = "py310"
+target-version = "py311"
 src = ["src"]
 # Bundled data-release scripts and notebooks are not part of the library and
 # follow their own conventions (e.g. `from ROOT import *`); don't lint them.
