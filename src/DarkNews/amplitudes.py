@@ -1256,6 +1256,13 @@ def dis_diff_xsec_dxdy(Enu, x, y, process):
         4.1e-31 cm^2 per nucleon against the paper's ~4e-31, i.e. ~3%. A factor-2
         slip in the convention would show up here as a factor of 4.
 
+    HELICITY: this closed form is SUMMED over the helicity of the outgoing HNL and does
+    not depend on ``process.h_upscattered``. It is the reference that is compared against
+    the paper, NOT what the generator integrates: GenLauncher builds one case per
+    helicity, so using this for both would count the dipole DIS rate twice. The generator
+    uses the helicity-resolved ``dis_diff_xsec_dxdy_TMM`` below, whose two helicities add
+    up to this expression to ~1e-11.
+
     NORMALIZATION: this returns the cross section PER NUCLEUS -- em_structure_function
     sums over the Z protons and N neutrons of the target. The paper's Fig. 2/3 are
     plotted per nucleon, so divide by the target's A when comparing against them.
@@ -1535,6 +1542,63 @@ def dis_diff_xsec_dxdy_KinMix(Enu, x, y, process):
 
     # dQ2 -> dy jacobian
     return 2 * M * Enu * x * total
+
+
+def dis_diff_xsec_dxdy_TMM(Enu, x, y, process):
+    """Helicity-resolved dipole-portal deep-inelastic d^2sigma/dx dy in cm^2 for nu -> N.
+
+    ``dis_diff_xsec_dxdy`` is the helicity-summed closed form of arXiv:2204.10347. The
+    generator, however, builds one case per HNL helicity (and the helicity then sets the
+    angular distribution of the decay), so it needs the two helicities separately -- fed
+    the summed expression, the "conserving" and "flipping" cases each returned the full
+    rate and a default run counted the dipole DIS twice.
+
+    This follows the NC and Z' channels: DarkNews' elastic ``TMM_SQR`` amplitude, which
+    carries the helicity ``h``, is evaluated on a point-like struck quark (mass x M,
+    s -> shat, t = -Q2, F1_EM = 1, F2_EM = 0 -- a parton has no anomalous magnetic moment)
+    and convolved with the charge-weighted (EM) structure function, the same one the
+    closed form uses.
+
+    VALIDATED (tests/test_dis.py): the two helicities sum to ``dis_diff_xsec_dxdy`` to
+    ~1e-11 from 5 GeV to 1e11 GeV, which is also an independent check of the closed form
+    against DarkNews' own elastic dipole amplitude. The dipole flips helicity, so the
+    "flipping" piece carries essentially the whole rate away from threshold.
+
+    Args:
+        Enu, x, y (array): neutrino energy [GeV], Bjorken x, inelasticity y.
+        process (DarkNews.processes.UpscatteringProcess): DIS-regime process; its target
+            carries Z, N and a ``.pdf``, and ``process.h_upscattered`` selects the helicity.
+
+    Returns:
+        numpy.ndarray: d^2sigma/dx dy in cm^2, per nucleus, for that helicity.
+    """
+    from DarkNews.pdf import em_structure_function
+
+    target = process.target
+    M = target.mass
+    mHNL = process.m_ups
+
+    shat = 2 * M * Enu * x + (M * x) ** 2
+    Q2 = 2 * M * Enu * x * y
+    t = -Q2
+    Mx = M * x
+    uhat = 2 * Mx**2 + mHNL**2 - shat - t
+
+    # Unit-charge point-like parton: the quark charges e_q^2 live in the structure
+    # function below. TMM_SQR multiplies by an explicit Z^2 (the nuclear charge in the
+    # elastic regimes), which _StruckQuark leaves at 0 -- set it to 1 here.
+    quark = _StruckQuark(mass=Mx, gV=0.0, gA=0.0, charge=1.0)
+    quark.Z = 1
+
+    proc_q = copy.copy(process)
+    proc_q.target = quark
+    proc_q.Chad = proc_q.Vhad = proc_q.Shad = proc_q.Cprimehad = 0.0
+    dsigma_dQ2 = upscattering_dxsec_dQ2([shat, t, uhat], proc_q, diagrams=["TMM_SQR"])
+
+    structure = em_structure_function(target.pdf, x, Q2, target.Z, target.N)
+
+    # dQ2 -> dy jacobian
+    return 2 * M * Enu * x * dsigma_dQ2 * structure
 
 
 # def trident_dxsec_dQ2(x_phase_space, process):

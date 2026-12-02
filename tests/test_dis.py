@@ -305,9 +305,69 @@ def test_dis_total_xsec_matches_direct_integration():
         dsdx[i] = trapz(amps.dis_diff_xsec_dxdy(Enu, np.full_like(ys, xv), ys, proc), ys)
     reference = trapz(dsdx, xs)
 
-    from_vegas = proc.scalar_total_xsec(Enu, NINT=10, NEVAL=20000, NINT_warmup=5, NEVAL_warmup=5000)
+    # The reference is the helicity-SUMMED closed form, while the generator integrates one
+    # case per helicity -- so the comparison is against the sum of the two cases. Comparing
+    # a single case, as this test used to, only passed because the generator double counted.
+    np.random.seed(20261202)  # vegas draws from numpy's global stream here
+    per_helicity = {
+        h: _build_dipole_process(mN=mN, mu_nuN=1e-4 * MU_B, pdf=pdf, helicity=h).scalar_total_xsec(Enu, NINT=10, NEVAL=20000, NINT_warmup=5, NEVAL_warmup=5000)
+        for h in ("conserving", "flipping")
+    }
+    from_vegas = sum(per_helicity.values())
     ratio = from_vegas / reference
-    assert 0.9 < ratio < 1.1, f"vegas total_xsec {from_vegas:.4e} should match the direct integration {reference:.4e} (ratio {ratio:.3f})"
+    assert 0.97 < ratio < 1.03, f"vegas total_xsec {from_vegas:.4e} ({per_helicity}) should match the direct integration {reference:.4e} (ratio {ratio:.3f})"
+
+
+@pytest.mark.parametrize("HNLtype", ["majorana", "dirac"])
+def test_dipole_dis_helicities_sum_to_the_closed_form(HNLtype):
+    """The two HNL helicities of the dipole DIS must add up to Eq. (A17), exactly once.
+
+    Regression test for a factor-2 overcount. The closed form validated against
+    arXiv:2204.10347 is summed over the HNL helicity, but GenLauncher builds one MC case
+    per helicity; fed the summed expression, the "conserving" and "flipping" cases each
+    returned the full rate and a default run produced twice the dipole DIS events. The
+    generator now integrates the helicity-resolved dis_diff_xsec_dxdy_TMM, checked here
+    through dis_diff_xsec_total -- i.e. exactly what it sums.
+
+    It is also an independent check of the closed form: the helicity-resolved pieces
+    come from DarkNews' own elastic TMM_SQR amplitude on a point-like quark, with no
+    algebra taken from the paper. Runs on the toy PDF, since the structure function is
+    common to both sides.
+    """
+    from DarkNews.integrands import dis_diff_xsec_total
+
+    rng = np.random.default_rng(20261202)
+    with assert_all() as errors:
+        for Enu, mN in ((5.0, 0.1), (100.0, 0.1), (100.0, 5.0), (1e4, 0.1), (1e6, 10.0), (1e9, 100.0)):
+            procs = {h: _build_dipole_process(mN=mN, mu_nuN=1e-4 * MU_B, pdf=_toy_pdf(), helicity=h, HNLtype=HNLtype) for h in ("conserving", "flipping")}
+            M = procs["conserving"].target.mass
+
+            # points inside the open region, above the Q2 cut
+            E = np.full(400, Enu)
+            xmin = np.clip(ps.dis_xmin(E, mN, M), 1e-12, 1.0)
+            x = np.exp(np.log(xmin) * (1.0 - rng.random(E.size)))
+            ymin, ymax = ps.dis_ylimits(E, x, mN, M)
+            ylo, yhi = np.maximum(np.maximum(ymin, 0.0), ps.Q2_DIS_MIN / (2 * M * E * x)), np.minimum(ymax, 1.0)
+            keep = (ylo > 0) & (yhi > ylo)
+            E, x, ylo, yhi = E[keep], x[keep], ylo[keep], yhi[keep]
+            y = np.exp(np.log(ylo) + (np.log(yhi) - np.log(ylo)) * rng.random(E.size))
+            assert E.size > 50, f"too few physical points at E={Enu}, mN={mN}"
+
+            pieces = {h: dis_diff_xsec_total(E, x, y, proc) for h, proc in procs.items()}
+            closed_form = amps.dis_diff_xsec_dxdy(E, x, y, procs["conserving"])
+            total = pieces["conserving"] + pieces["flipping"]
+
+            # Typically ~1e-12; a few points near the edge of phase space lose digits to
+            # cancellation in the elastic amplitude and reach ~1e-8. The failure this
+            # guards against is a factor of 2.
+            worst = float(np.max(np.abs(total / closed_form - 1.0)))
+            errors.append(soft_assert(worst < 1e-6, f"E={Enu:g}, mN={mN:g}: the helicities sum to the closed form only to {worst:.2e}\n"))
+            # each piece is a genuine part of the whole (tiny negative round-off allowed)
+            floor = -1e-9 * closed_form
+            errors.append(soft_assert(np.all(pieces["conserving"] > floor) and np.all(pieces["flipping"] > floor), f"E={Enu:g}, mN={mN:g}: a helicity piece is negative\n"))
+            # the dipole is chirality-flipping, so "flipping" carries most of the rate
+            share = float(np.median(pieces["flipping"] / total))
+            errors.append(soft_assert(share > 0.8, f"E={Enu:g}, mN={mN:g}: the flipping helicity should dominate, median share {share:.3f}\n"))
 
 
 # ------------------------------------------------------ dark photon (Z') DIS
@@ -469,18 +529,35 @@ def test_nc_cross_sections_differ_for_antineutrinos():
         )
         return proc.scalar_total_xsec(Enu, NINT=8, NEVAL=8000, NINT_warmup=4, NEVAL_warmup=2000)
 
-    with assert_all() as errors:
-        coh = [sigma("coherent", p) for p in (pdg.numu, pdg.numubar)]
-        errors.append(
-            soft_assert(
-                abs(coh[1] / coh[0] - 1.0) < 1e-6,
-                f"coherent has no axial form factor, so nu and nubar must agree: got {coh[1] / coh[0]:.6f}",
-            )
+    def dsigma_dQ2(regime, projectile):
+        """dsigma/dQ2 at fixed kinematics -- no sampling, so an exact comparison is possible."""
+        model = ThreePortalModel(m4=0.01, Umu4=1e-3, epsilon=0.0, gD=0.0, mzprime=1.25)
+        proc = UpscatteringProcess(
+            nu_projectile=projectile,
+            nu_upscattered=model.neutrino4,
+            nuclear_target=NuclearTarget("C12"),
+            scattering_regime=regime,
+            TheoryModel=model,
+            helicity="conserving",
         )
+        q2 = np.geomspace(1.05 * ps.upscattering_Q2min(Enu, proc.m_ups, proc.MA), 0.95 * ps.upscattering_Q2max(Enu, proc.m_ups, proc.MA), 25)
+        return proc.diff_xsec_Q2(Enu, q2)
+
+    with assert_all() as errors:
+        # The control is checked on the differential cross section at fixed kinematics,
+        # where it holds to machine precision. It used to compare two independently
+        # sampled vegas integrals at 1e-6, which is below their statistical error and
+        # failed about one run in four.
+        coh_nu, coh_nubar = dsigma_dQ2("coherent", pdg.numu), dsigma_dQ2("coherent", pdg.numubar)
+        errors.append(soft_assert(np.all(coh_nu > 0), "coherent dsigma/dQ2 must be positive\n"))
+        worst = float(np.max(np.abs(coh_nubar / coh_nu - 1.0)))
+        errors.append(soft_assert(worst < 1e-12, f"coherent has no axial form factor, so nu and nubar must agree exactly: differ by {worst:.2e}\n"))
+
+        np.random.seed(20261202)  # vegas draws from numpy's global stream here
         for regime in ("p-el", "n-el"):
             a, b = sigma(regime, pdg.numu), sigma(regime, pdg.numubar)
             ratio = b / a
-            errors.append(soft_assert(0.5 < ratio < 0.95, f"{regime}: nubar/nu = {ratio:.3f} is outside the physically sensible range"))
+            errors.append(soft_assert(0.5 < ratio < 0.95, f"{regime}: nubar/nu = {ratio:.3f} is outside the physically sensible range\n"))
 
 
 def test_nc_dis_antineutrino_ratio_is_physical():
@@ -524,40 +601,61 @@ TRANSITION_ENERGIES = (1.0, 10.0, 1e4)
 UHE_ENERGIES = (1e5, 1e6, 1e7, 1e8)
 
 
-def _build_regime_process(regime, pdf, mN=0.1, mu_tr=1e-6, target="Ar40"):
+def _build_regime_process(regime, pdf, mN=0.1, mu_tr=1e-6, target="Ar40", helicity="conserving"):
     return UpscatteringProcess(
         nu_projectile=pdg.numu,
         nu_upscattered=pdg.neutrino4,
         nuclear_target=NuclearTarget(target),
         scattering_regime=regime,
         TheoryModel=ThreePortalModel(m4=mN, mu_tr_mu4=mu_tr, mzprime=1.25),
-        helicity="conserving",
+        helicity=helicity,
         dis_pdf=pdf if regime == "DIS" else None,
     )
 
 
 def _regime_xsecs(Enu, pdf, regimes=("coherent", "p-el", "DIS")):
-    """Total cross section per regime, including constituent multiplicity."""
+    """Total cross section per regime, including constituent multiplicity.
+
+    Summed over BOTH HNL helicities, in every regime. Picking one is wrong for the
+    dipole in particular: it flips helicity, so "conserving" alone is a remainder three
+    to four orders of magnitude below the rate (coherent on Ar40 at 100 GeV: 3.3e-42 vs
+    1.3e-38 cm^2). An earlier version of these tests compared conserving-only elastic
+    rates with a helicity-summed DIS rate and so "found" DIS above 90% at 10 TeV; the
+    helicity-summed answer is below 10%.
+    """
     out = {}
     for regime in regimes:
-        proc = _build_regime_process(regime, pdf)
-        multiplicity = proc.nuclear_target.Z if regime == "p-el" else 1
-        out[regime] = proc.scalar_total_xsec(Enu, NINT=5, NEVAL=3000, NINT_warmup=3, NEVAL_warmup=1000) * multiplicity
+        total = 0.0
+        for helicity in ("conserving", "flipping"):
+            proc = _build_regime_process(regime, pdf, helicity=helicity)
+            multiplicity = proc.nuclear_target.Z if regime == "p-el" else 1
+            total += proc.scalar_total_xsec(Enu, NINT=5, NEVAL=3000, NINT_warmup=3, NEVAL_warmup=1000) * multiplicity
+        out[regime] = total
     return out
 
 
 def test_regime_transition_with_energy():
-    """Coherent -> elastic -> DIS as the neutrino energy rises.
+    """How the dipole rate is shared between regimes as the neutrino energy rises.
 
-    At low energy the neutrino cannot resolve nucleons, let alone partons, so the
-    coherent and quasi-elastic regimes carry the rate and DIS is shut off by the
-    Q2 > 2 GeV^2 requirement. As the energy grows the photon probes shorter
-    distances and DIS takes over.
+    Helicity-summed, on Ar40 with a 0.1 GeV HNL (CT18NNLO):
+
+        E [GeV]   coherent   p-el     DIS
+              1      0.912   0.088   0.000
+             10      0.926   0.072   0.002
+            100      0.921   0.065   0.014
+          10000      0.858   0.055   0.087
+
+    DIS is shut off at low energy by the Q2 > 2 GeV^2 requirement and grows steadily
+    once it opens, overtaking the proton-elastic channel in the TeV range. It does NOT
+    take over the total for a light HNL: the dipole's 1/Q^2 photon exchange keeps the
+    Z^2-enhanced coherent channel on top throughout. DIS matters most where the form
+    factors suppress the elastic channels, i.e. for heavy HNLs (see Example 5).
     """
     pdf = _real_pdf()
     if pdf is None:
         pytest.skip(f"none of {CANDIDATE_PDF_SETS} is installed")
 
+    np.random.seed(20261202)  # vegas draws from numpy's global stream here
     fractions = {}
     for Enu in TRANSITION_ENERGIES:
         sig = _regime_xsecs(Enu, pdf)
@@ -567,23 +665,28 @@ def test_regime_transition_with_energy():
     lo, mid, hi = TRANSITION_ENERGIES
     with assert_all() as errors:
         # DIS is kinematically shut off at the bottom of the range
-        errors.append(soft_assert(fractions[lo]["DIS"] < 0.01, f"DIS should be negligible at {lo} GeV, got {fractions[lo]['DIS']:.3f}"))
-        # ... and dominant at the top
-        errors.append(soft_assert(fractions[hi]["DIS"] > 0.9, f"DIS should dominate at {hi} GeV, got {fractions[hi]['DIS']:.3f}"))
-        # the handover is monotonic in energy
-        dis_fracs = [fractions[E]["DIS"] for E in TRANSITION_ENERGIES]
-        errors.append(soft_assert(all(a < b for a, b in zip(dis_fracs, dis_fracs[1:])), f"the DIS fraction must grow with energy, got {dis_fracs}"))
-        coh_fracs = [fractions[E]["coherent"] for E in TRANSITION_ENERGIES]
-        errors.append(soft_assert(all(a > b for a, b in zip(coh_fracs, coh_fracs[1:])), f"the coherent fraction must fall with energy, got {coh_fracs}"))
-        # at the low end the nucleus-level regimes carry essentially everything
+        errors.append(soft_assert(fractions[lo]["DIS"] < 1e-3, f"DIS should be closed at {lo} GeV, got {fractions[lo]['DIS']:.4f}\n"))
         errors.append(
             soft_assert(
-                fractions[lo]["coherent"] + fractions[lo]["p-el"] > 0.95,
-                f"coherent + p-el should carry the rate at {lo} GeV, got {fractions[lo]['coherent'] + fractions[lo]['p-el']:.3f}",
+                fractions[lo]["coherent"] + fractions[lo]["p-el"] > 0.999,
+                f"coherent + p-el should carry the rate at {lo} GeV, got {fractions[lo]['coherent'] + fractions[lo]['p-el']:.4f}\n",
             )
         )
-        # coherent must be Z-enhanced enough to matter at low energy
-        errors.append(soft_assert(fractions[mid]["DIS"] > fractions[mid]["coherent"], f"DIS should already lead at {mid} GeV, got {fractions[mid]}"))
+        # ... and grows monotonically once it opens
+        dis_fracs = [fractions[E]["DIS"] for E in TRANSITION_ENERGIES]
+        errors.append(soft_assert(all(a < b for a, b in zip(dis_fracs, dis_fracs[1:])), f"the DIS fraction must grow with energy, got {dis_fracs}\n"))
+        # while the proton-elastic share, cut off by its form factors, falls
+        pel_fracs = [fractions[E]["p-el"] for E in TRANSITION_ENERGIES]
+        errors.append(soft_assert(all(a > b for a, b in zip(pel_fracs, pel_fracs[1:])), f"the p-el fraction must fall with energy, got {pel_fracs}\n"))
+        # DIS is still below p-el at 10 GeV and above it at 10 TeV
+        errors.append(soft_assert(fractions[mid]["DIS"] < fractions[mid]["p-el"], f"DIS should still trail p-el at {mid} GeV, got {fractions[mid]}\n"))
+        errors.append(soft_assert(fractions[hi]["DIS"] > fractions[hi]["p-el"], f"DIS should have overtaken p-el at {hi} GeV, got {fractions[hi]}\n"))
+        # ... at the several-percent level, not as the dominant channel
+        errors.append(soft_assert(0.04 < fractions[hi]["DIS"] < 0.2, f"DIS should be ~9% of the rate at {hi} GeV, got {fractions[hi]['DIS']:.3f}\n"))
+        # coherent leads everywhere for a light HNL
+        errors.append(
+            soft_assert(all(fractions[E]["coherent"] > 0.7 for E in TRANSITION_ENERGIES), f"coherent should lead at every energy, got {fractions}\n")
+        )
 
 
 def test_regime_cross_sections_are_positive():
@@ -653,16 +756,20 @@ def test_dis_turns_on_at_the_q2_cut():
         errors.append(soft_assert(above > 0.0, f"DIS must be open at 100 GeV, got {above:.4e}"))
 
 
-def _build_dipole_process(mN, mu_nuN, pdf, target="O16"):
-    """A DIS-regime dipole process. The paper's mu_nuN is DarkNews' Tij = mu_tr/2."""
-    model = ThreePortalModel(m4=mN, mu_tr_mu4=2 * mu_nuN, mzprime=1.25)
+def _build_dipole_process(mN, mu_nuN, pdf, target="O16", helicity="conserving", HNLtype="majorana"):
+    """A DIS-regime dipole process. The paper's mu_nuN is DarkNews' Tij = mu_tr/2.
+
+    The helicity only matters to the generator path (dis_diff_xsec_dxdy_TMM): the closed
+    form dis_diff_xsec_dxdy that is compared against the paper is summed over it.
+    """
+    model = ThreePortalModel(m4=mN, mu_tr_mu4=2 * mu_nuN, mzprime=1.25, HNLtype=HNLtype)
     proc = UpscatteringProcess(
         nu_projectile=pdg.numu,
         nu_upscattered=pdg.neutrino4,
         nuclear_target=NuclearTarget(target),
         scattering_regime="DIS",
         TheoryModel=model,
-        helicity="conserving",
+        helicity=helicity,
     )
     proc.target.pdf = pdf
     return proc
