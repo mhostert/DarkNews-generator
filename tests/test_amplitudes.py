@@ -43,6 +43,16 @@ REFERENCE_FILE = Path(__file__).parent / "data" / "amplitude_references.json"
 # below anything a genuine physics change would cause.
 RTOL = 1e-10
 
+# The SUBDOMINANT helicity of each portal (flipping for the vector and neutral-current
+# channels, conserving for the dipole) is a small remainder of large cancelling terms. At
+# high energy it is pure round-off: at 1e5 GeV the flipping vector amplitude sits at 1e-16
+# of the conserving one, comes out NEGATIVE at 40 of the reference points, and moves by
+# O(1) under a one-ulp change of the input energy (by 5e-4 already at 20 GeV). Such values
+# are reproducible on one machine but carry no physics and need not survive a different
+# libm, so they are compared with an absolute floor tied to the other helicity: digits
+# below FLOOR of the helicity-summed cross section are not tested.
+FLOOR = 1e-12
+
 # Must stay in sync with generate_amplitude_references.py.
 CASES = {
     "dipole": dict(name="dipole", m4=0.200, mu_tr_mu4=2e-6),
@@ -248,13 +258,19 @@ def test_amplitudes_match_reference_values():
         if got.shape != expected_arr.shape:
             failures.append(f"{key}: shape {got.shape} != reference {expected_arr.shape}")
             continue
-        with np.errstate(invalid="ignore", divide="ignore"):
-            rel = np.abs(got / expected_arr - 1.0)
-        worst = float(np.nanmax(rel))
+        other = "flipping" if helicity == "conserving" else "conserving"
+        partner = np.abs(np.asarray(references["|".join([case, target_name, regime, other, projectile, energy])], dtype=float))
+        allowed = RTOL * np.abs(expected_arr) + FLOOR * (np.abs(expected_arr) + partner)
+        excess = np.abs(got - expected_arr) - allowed
         if not np.all(np.isfinite(got)):
             failures.append(f"{key}: produced non-finite values {got}")
-        elif worst > RTOL:
-            failures.append(f"{key}: max rel diff {worst:.3e} > {RTOL:.0e}\n    got      {got}\n    expected {expected_arr}")
+        elif np.any(excess > 0):
+            with np.errstate(invalid="ignore", divide="ignore"):
+                worst = float(np.nanmax(np.abs(got / expected_arr - 1.0)))
+            failures.append(f"{key}: max rel diff {worst:.3e} beyond RTOL={RTOL:.0e} and the round-off floor\n    got      {got}\n    expected {expected_arr}")
+        # a cross section is positive wherever it is above the round-off floor
+        if np.any(got < -FLOOR * (np.abs(got) + partner)):
+            failures.append(f"{key}: negative differential cross section above the round-off floor: {got}")
         checked += 1
 
     assert checked > 0, "no reference points were actually evaluated"
@@ -335,12 +351,111 @@ def test_differential_xsec_integrates_to_the_total(case, regime, helicity):
         q2 = np.exp(log_q2)
         return float(proc.diff_xsec_Q2(Enu, np.array([q2]))[0]) * q2
 
-    # diff_xsec_Q2 already carries the constituent multiplicity (Z for p-el); the vegas
-    # total is per constituent.
-    quadrature = quad(integrand, np.log(q2min), np.log(q2max), limit=400, epsrel=1e-8)[0] / proc.target_multiplicity
+    # diff_xsec_Q2, scalar_total_xsec and total_xsec all carry the constituent multiplicity
+    # (Z for p-el). scalar_total_xsec used not to, so this ratio came out as exactly Z.
+    quadrature = quad(integrand, np.log(q2min), np.log(q2max), limit=400, epsrel=1e-8)[0]
 
     np.random.seed(20261202)  # vegas draws from numpy's global stream here
     total = proc.scalar_total_xsec(Enu, NINT=10, NEVAL=20000, NINT_warmup=5, NEVAL_warmup=2000)
 
     assert total > 0 and quadrature > 0, f"cross sections must be positive: quadrature {quadrature:.4e}, vegas {total:.4e}"
     assert abs(quadrature / total - 1.0) < 1e-3, f"integrated dsigma/dQ2 = {quadrature:.6e} but the vegas total is {total:.6e}"
+
+    # the three public entry points agree on the multiplicity convention
+    via_total_xsec = float(proc.total_xsec(Enu, NINT=10, NEVAL=20000, NINT_warmup=5, NEVAL_warmup=2000, seed=20261202))
+    assert abs(via_total_xsec / total - 1.0) < 1e-3, f"total_xsec {via_total_xsec:.6e} and scalar_total_xsec {total:.6e} disagree"
+    per_diagram = proc.diff_xsec_Q2(Enu, np.array([np.sqrt(q2min * q2max)]), diagrams=["all"])
+    summed = float(proc.diff_xsec_Q2(Enu, np.array([np.sqrt(q2min * q2max)]))[0])
+    assert abs(float(per_diagram["total"][0]) / summed - 1.0) < 1e-12, "diff_xsec_Q2 per-diagram and summed outputs differ in normalisation"
+
+
+# ---------------------------------------------------------------------------------------
+# The production vertices, against explicit spinors
+# ---------------------------------------------------------------------------------------
+class _PointTarget:
+    """A point-like, unit-charge spin-1/2 target: no form factors, nothing to hide behind."""
+
+    Z = 1
+    is_nucleus, is_nucleon, is_proton, is_neutron = False, True, True, False
+
+    def __init__(self, mass):
+        self.mass = mass
+
+    def F1_EM(self, Q2):
+        return 1.0
+
+    def F2_EM(self, Q2):
+        return 0.0
+
+    def F1_NC(self, Q2):
+        return 1.0
+
+    def F2_NC(self, Q2):
+        return 0.0
+
+    def F3_NC(self, Q2):
+        return 0.0
+
+
+_PRODUCTION_PORTALS = {
+    # portal: (model kwargs, diagram, attribute holding the neutrino coupling, hadronic coupling attribute)
+    "dipole": (dict(mu_tr_mu4=1e-6, epsilon=0.0, gD=0.0, Umu4=0.0), "TMM_SQR", "Tij", None),
+    "vector": (dict(epsilon=1e-3, Umu4=1e-3, gD=1.0, mzprime=1.25), "KinMix_SQR", "Vij", "Vhad"),
+    "scalar": (dict(s_mu4=1e-3, theta=1e-3, mhprime=1.25, epsilon=0.0, gD=0.0, Umu4=0.0), "Scalar_SQR", "Sij", "Shad"),
+}
+
+
+@pytest.mark.parametrize("portal", list(_PRODUCTION_PORTALS))
+@pytest.mark.parametrize("hnltype", ["dirac", "majorana"])
+@pytest.mark.parametrize("helicity, h", [("conserving", -1), ("flipping", +1)])
+def test_production_amplitudes_match_explicit_spinors(portal, hnltype, helicity, h):
+    """nu_L f -> N(h) f on a point-like target, per HNL helicity, from first principles.
+
+    This pins the Lagrangian the scattering side uses -- chirality AND normalisation:
+
+        t Nbar sigma^{mu nu} P_L nu F_{mu nu}  (t = mu_tr/2),   d Nbar gamma^mu P_L nu Z'_mu,   s Nbar P_L nu h'
+
+    with the HNL helicity defined in the CM frame. The decay code must use the hermitian
+    conjugates of these (tests/test_decays.py checks that it does), so production and decay
+    of the same HNL share one coupling.
+    """
+    import copy
+
+    from DarkNews import amplitudes as amps
+    from DarkNews import const
+
+    from . import spinor_reference as sr
+
+    model_kwargs, diagram, nu_attr, had_attr = _PRODUCTION_PORTALS[portal]
+    M, mN = 0.938, 0.25
+    model = dn.model.ThreePortalModel(m4=mN, HNLtype=hnltype, **model_kwargs)
+    proc = copy.copy(
+        dn.UpscatteringProcess(
+            nu_projectile=dn.pdg.numu,
+            nu_upscattered=model.neutrino4,
+            nuclear_target=dn.detector.NuclearTarget("H1"),
+            scattering_regime="p-el",
+            TheoryModel=model,
+            helicity=helicity,
+        )
+    )
+    proc.target = _PointTarget(M)
+    hadron_coupling = const.eQED
+    if had_attr is not None:
+        hadron_coupling = 0.3
+        setattr(proc, had_attr, hadron_coupling)
+    mediator_mass = {"dipole": 0.0, "vector": proc.mzprime, "scalar": proc.mhprime}[portal]
+
+    rng = np.random.default_rng(20261202)
+    worst = 0.0
+    for _ in range(8):
+        Enu = rng.uniform(1.0, 5.0)
+        s = M * M + 2 * M * Enu
+        E1, E3 = (s - M * M) / (2 * np.sqrt(s)), (s + mN**2 - M * M) / (2 * np.sqrt(s))
+        p3 = np.sqrt(E3**2 - mN**2)
+        Q2 = rng.uniform(1.05 * (2 * E1 * (E3 - p3) - mN**2), 0.95 * (2 * E1 * (E3 + p3) - mN**2))
+        u = 2 * M * M + mN**2 - s + Q2
+        got = float(np.ravel(amps.upscattering_dxsec_dQ2([np.array([s]), np.array([-Q2]), np.array([u])], proc, diagrams=[diagram]))[0])
+        expected = sr.upscattering_dsigma_dQ2(portal, getattr(proc, nu_attr), hadron_coupling, mediator_mass, Enu, M, mN, Q2, h) * const.invGeV2_to_cm2
+        worst = max(worst, abs(got / expected - 1.0))
+    assert worst < 1e-9, f"{portal} ({hnltype}, {helicity}): DarkNews and the explicit-spinor cross section differ by up to {worst:.2e}"

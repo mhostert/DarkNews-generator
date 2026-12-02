@@ -160,6 +160,16 @@ class UpscatteringProcess:
         savefile_xsec=None,
         savefile_norm=None,
     ):
+        """
+        Total upscattering cross section in cm^2 at a single neutrino energy, for the
+        whole nuclear target.
+
+        Like total_xsec and diff_xsec_Q2, this INCLUDES the constituent multiplicity:
+        Z for "p-el", N for "n-el", 1 for "coherent" and "DIS" (whose structure function
+        already sums the nucleons). It used to be the only one of the three that returned
+        the cross section per single nucleon, so integrating diff_xsec_Q2 gave Z times
+        scalar_total_xsec for proton-elastic scattering.
+        """
         # below threshold
         if Enu < (self.Ethreshold):
             return 0.0
@@ -178,7 +188,7 @@ class UpscatteringProcess:
             )
             logger.debug("Main VEGAS run completed.")
 
-            return integrals["diff_xsec"].mean * batch_f.norm["diff_xsec"]
+            return integrals["diff_xsec"].mean * batch_f.norm["diff_xsec"] * self.target_multiplicity
 
     def total_xsec(
         self, Enu, diagrams=["total"], NINT=MC.NINT, NEVAL=MC.NEVAL, NINT_warmup=MC.NINT_warmup, NEVAL_warmup=MC.NEVAL_warmup, seed=None, savestr=None
@@ -202,22 +212,24 @@ class UpscatteringProcess:
                 tot_xsec = 0.0 * Enu
 
             #############
-            # integrated xsec coverted to cm^2
-            all_xsecs += tot_xsec * self.target_multiplicity
+            # integrated xsec in cm^2 (scalar_total_xsec already carries the multiplicity)
+            all_xsecs += tot_xsec
             logger.debug(f"Total cross section for {diagram} calculated.")
 
         return all_xsecs
 
     def diff_xsec_Q2(self, Enu, Q2, diagrams=["total"]):
         """
-        Returns the differential upscattering xsec for a fixed neutrino energy in cm^2
+        Returns the differential upscattering xsec for a fixed neutrino energy in cm^2,
+        for the whole nuclear target (constituent multiplicity included, as in
+        total_xsec and scalar_total_xsec -- also when a dictionary of diagrams is returned).
         """
         s = Enu * self.MA * 2 + self.MA**2
         physical = (Q2 > ps.upscattering_Q2min(Enu, self.m_ups, self.MA)) & (Q2 < ps.upscattering_Q2max(Enu, self.m_ups, self.MA))
         u = 2 * self.MA**2 + self.m_ups**2 - s + Q2
         diff_xsecs = amps.upscattering_dxsec_dQ2([s, -Q2, u], process=self, diagrams=diagrams)
         if type(diff_xsecs) is dict:
-            return {key: diff_xsecs[key] * physical for key in diff_xsecs.keys()}
+            return {key: diff_xsecs[key] * physical * self.target_multiplicity for key in diff_xsecs.keys()}
         else:
             return diff_xsecs * physical * self.target_multiplicity
 

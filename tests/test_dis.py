@@ -628,8 +628,8 @@ def _regime_xsecs(Enu, pdf, regimes=("coherent", "p-el", "DIS")):
         total = 0.0
         for helicity in ("conserving", "flipping"):
             proc = _build_regime_process(regime, pdf, helicity=helicity)
-            multiplicity = proc.nuclear_target.Z if regime == "p-el" else 1
-            total += proc.scalar_total_xsec(Enu, NINT=5, NEVAL=3000, NINT_warmup=3, NEVAL_warmup=1000) * multiplicity
+            # scalar_total_xsec is per nucleus: it already includes Z for p-el
+            total += proc.scalar_total_xsec(Enu, NINT=5, NEVAL=3000, NINT_warmup=3, NEVAL_warmup=1000)
         out[regime] = total
     return out
 
