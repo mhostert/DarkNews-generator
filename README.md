@@ -63,7 +63,7 @@ DarkNews[pyhepmc]
 
 ## Installation
 
-DarkNews is available on PyPI so from your python3.9+ (virtual environment or otherwise), run
+DarkNews is available on PyPI so from your python3.11+ (virtual environment or otherwise), run
 
 ```sh
 python3 -m pip install DarkNews
