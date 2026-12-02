@@ -380,22 +380,18 @@ class FermionDileptonDecay:
             logger.error("Vector and scalar simultaneously on shell is not implemented.")
             raise NotImplementedError("Feature not implemented.")
         elif self.vector_on_shell and self.scalar_off_shell:
-            # Find vector boson four momentum in lab frame
-            PV_LAB = Plepminus_LAB + Plepplus_LAB
-            # Boost vector boson to the HNL rest frame
-            PV_CM = Cfv.T(PV_LAB, -pN_LAB / PN_LAB.T[0], np.arccos(CosThetaPNLab), PhiPNLab)
-            # CosTheta of vector boson in HNL rest frame
-            PS = Cfv.get_cosTheta(PV_CM)
+            # The polarized two-body rates in decay_rates.py take the cosine of the DAUGHTER
+            # NEUTRINO with the parent's direction of flight (the boson is back to back).
+            # Boost the daughter to the HNL rest frame
+            Pnu_CM = Cfv.T(Pnu_LAB, -pN_LAB / PN_LAB.T[0], np.arccos(CosThetaPNLab), PhiPNLab)
+            PS = Cfv.get_cosTheta(Pnu_CM)
             return dr.diff_gamma_Ni_to_Nj_V(
                 cost=PS, vertex_ij=self.Dih, mi=self.m_parent, mj=self.m_daughter, mV=self.mzprime, HNLtype=self.HNLtype, h=self.h_parent
             ) * dr.gamma_V_to_ell_ell(vertex=self.TheoryModel.deV, mV=self.mzprime, m_ell=self.mm)
         elif self.vector_off_shell and self.scalar_on_shell:
-            # Find scalar boson four momentum in lab frame
-            PS_LAB = Plepminus_LAB + Plepplus_LAB
-            # Boost scalar boson to the HNL rest frame
-            PS_CM = Cfv.T(PS_LAB, -pN_LAB / PN_LAB.T[0], np.arccos(CosThetaPNLab), PhiPNLab)
-            # CosTheta of vector boson in HNL rest frame
-            PS = Cfv.get_cosTheta(PS_CM)
+            # Cosine of the daughter neutrino in the HNL rest frame (see the vector branch)
+            Pnu_CM = Cfv.T(Pnu_LAB, -pN_LAB / PN_LAB.T[0], np.arccos(CosThetaPNLab), PhiPNLab)
+            PS = Cfv.get_cosTheta(Pnu_CM)
             return dr.diff_gamma_Ni_to_Nj_S(
                 cost=PS, vertex_ij=self.Sih, mi=self.m_parent, mj=self.m_daughter, mS=self.mhprime, HNLtype=self.HNLtype, h=self.h_parent
             ) * dr.gamma_S_to_ell_ell(vertex=self.TheoryModel.deS, mS=self.mhprime, m_ell=self.mm)
@@ -526,8 +522,9 @@ class FermionSinglePhotonDecay:
         # Boost gamma to the HNL rest frame
         Pgamma_CM = Cfv.T(Pgamma_LAB, -pN_LAB / PN_LAB.T[0], np.arccos(CosThetaPNLab), PhiPNLab)
         # PN_CM = Cfv.T(PN_LAB, -pN_LAB/PN_LAB.T[0], np.arccos(CosThetaPNLab), PhiPNLab)
-        # CosTheta of gamma in HNL rest frame
-        PS = Cfv.get_cosTheta(Pgamma_CM)
+        # decay_rates.diff_gamma_Ni_to_Nj_gamma takes the cosine of the DAUGHTER NEUTRINO,
+        # which is back to back with the photon in the HNL rest frame.
+        PS = -Cfv.get_cosTheta(Pgamma_CM)
         return dr.diff_gamma_Ni_to_Nj_gamma(cost=PS, vertex_ij=self.Tih, mi=self.m_parent, mj=self.m_daughter, HNLtype=self.HNLtype, h=self.h_parent)
 
 

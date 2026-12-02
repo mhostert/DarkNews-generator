@@ -41,6 +41,14 @@ RATE_TOL = 1e-6
 XSEC_TOL = 1e-4
 
 
+# Seeded references re-minted on 2026-12-02 after the decay-sector corrections (dipole and
+# scalar chirality, dipole normalisation, Majorana three-body dipole). Those change the SHAPE
+# of the decay distributions and the reported widths, but not the event rate: at high
+# statistics (neval=2e4, nint=10, miniboone_fhc) the rates of the dark-photon, dipole and
+# scalar benchmarks agree before and after to within the 0.6% Monte-Carlo error. The values
+# below moved only because, at neval=100, a different decay distribution makes vegas adapt
+# differently and so draws different samples -- the dipole benchmark went from 83495 to
+# 50499, towards its converged value of 5.23e4. The vector-portal references did not move.
 def test_MB_benchmarks(gen_simplest_benchmarks):
     df_light, df_heavy, df_TMM = gen_simplest_benchmarks
 
@@ -54,7 +62,7 @@ def test_MB_benchmarks(gen_simplest_benchmarks):
         assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy dark photon has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 83495.38110215841
+        expect = 50499.03861692286
         assertions.append(soft_compare(df_TMM.w_event_rate.sum(), expect, "seeded TMM has changed!", tol=RATE_TOL))
 
 
@@ -83,7 +91,7 @@ def test_MB_other_final_states(gen_other_final_states):
         assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 3621.413325452752
+        expect = 3422.9903384153304
         assertions.append(soft_compare(df_TMM_mumu.w_event_rate.sum(), expect, "seeded TMM to muons has changed!", tol=RATE_TOL))
         assertions.append(soft_assert(("P_decay_ell_plus" in df_TMM_mumu.columns), "Could not find ell+ in the decay products!"))
         assertions.append(
@@ -94,7 +102,7 @@ def test_MB_other_final_states(gen_other_final_states):
         )
 
         # check seeded generation
-        expect = 3471.176387572824
+        expect = 3608.3957524891566
         assertions.append(soft_compare(df_TMM_photon.w_event_rate.sum(), expect, "seeded heavy dark photon to muons has changed!", tol=RATE_TOL))
         assertions.append(soft_assert(("P_decay_photon" in df_TMM_photon.columns), "Could not find photon in the decay products!"))
 
@@ -108,11 +116,11 @@ def test_MB_generic_model(gen_most_generic_model):
         assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 192334.36051129547
+        expect = 233294.31759941118
         assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy most-generic model has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 220759.7604344437
+        expect = 220829.23539835803
         assertions.append(soft_compare(df_photon.w_event_rate.sum(), expect, "seeded heavy most-generic model has changed!", tol=RATE_TOL))
 
 

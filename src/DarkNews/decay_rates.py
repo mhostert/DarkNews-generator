@@ -74,7 +74,8 @@ def L_GeV_to_cm(decay_rate):
 # S -> ell ell
 def gamma_S_to_ell_ell(vertex, mS, m_ell):
     r = m_ell/mS
-    gamma = np.abs(vertex)**2*mS/(8*np.pi) * np.sqrt(1-4*r**2)**(3./2.)
+    # beta^3 for a scalar coupling: this used to be sqrt(1-4r^2)**(3/2) = beta^(3/2).
+    gamma = np.abs(vertex)**2*mS/(8*np.pi) * (1-4*r**2)**(3./2.)
     return gamma
 
 # V -> ell ell
@@ -136,9 +137,37 @@ def gamma_V_to_ell_ell(vertex, mV, m_ell):
 '''
 Heavy neutral lepton decay rates -- polarized (h=+1 or -1).
 Averaged rates are found by summing (gamma_h=1 + gamma_h=-1)/2
+
+CONVENTIONS, common to the three two-body channels below (and checked against explicit
+Dirac spinors in tests/spinor_reference.py and tests/test_decays.py):
+
+  * the Lagrangian is the one the scattering amplitudes use, with a left-handed light
+    neutrino. For a parent N_i decaying to a lighter N_j the decay vertices are the
+    hermitian conjugates of the production ones:
+
+        vector  d_ij  Nbar_j gamma^mu P_L N_i  Z'_mu
+        scalar  s_ij  Nbar_j P_R N_i  h'
+        dipole  t_ij  Nbar_j sigma^{mu nu} P_R N_i  F_{mu nu}      (t_ij = mu_tr/2)
+
+    For a Majorana HNL both the operator and its conjugate reach the same final state, so
+    the effective vertices are d (gamma P_L - gamma P_R), s (P_R + P_L) and
+    t (sigma P_R - sigma P_L) for real couplings: the angular distribution is flat and,
+    for a massless daughter, the rate is twice the Dirac one.
+
+  * `cost` is ALWAYS the cosine of the angle between the DAUGHTER NEUTRINO N_j and the z
+    axis, where z is the direction of flight of the parent (the helicity axis). The boson
+    (Z', h', photon) is back to back, at -cost. This is the variable the generator
+    samples: phase_space.two_body_decay puts the daughter at `cost`.
+
+    The scalar and photon formulas used to be written in terms of the BOSON angle while
+    the vector one used the daughter angle, and the generator read all three as the
+    daughter angle -- so a polarized Dirac HNL decaying to a photon or an on-shell scalar
+    came out with its forward/backward asymmetry mirrored.
+
+  * h = +1/-1 is the helicity of the parent, i.e. its spin projection on z.
 '''
 
-# d(gamma)/d(cos(theta))   Ni(k) -> Nj(k1) S(k2)
+# d(gamma)/d(cos(theta))   Ni(k) -> Nj(k1) S(k2),  theta = angle of the daughter Nj (k1) with z
 def diff_gamma_Ni_to_Nj_S(cost, vertex_ij, mi, mj, mS, HNLtype = 'majorana', h = -1):
 
     r1 = np.full_like(cost, mj/mi)
@@ -148,13 +177,16 @@ def diff_gamma_Ni_to_Nj_S(cost, vertex_ij, mi, mj, mS, HNLtype = 'majorana', h =
     diff_gamma *= const.kallen_sqrt(1, r1**2, r2**2)
 
     if HNLtype == 'majorana':
-        # Majorana -- independent of cost
-        diff_gamma *= np.conjugate(vertex_ij)**2 * r1 - vertex_ij**2 *r1 + np.abs(vertex_ij)**2*(1 + r1**2-r2**2)
+        # Majorana -- independent of cost. The mass-insertion term is 2 r1 Re(v^2): it
+        # used to read conj(v)^2 r1 - v^2 r1, which cancels for a real coupling (and is
+        # imaginary otherwise), under-predicting decays to a MASSIVE daughter.
+        diff_gamma *= np.real(np.conjugate(vertex_ij)**2 * r1 + vertex_ij**2 *r1) + np.abs(vertex_ij)**2*(1 + r1**2-r2**2)
 
     elif HNLtype == 'dirac':
-        # Dirac -- helicity dependent
+        # Dirac -- helicity dependent. The daughter nu_L of a chirality-flipping vertex is
+        # emitted AGAINST the parent spin: (1 - h cost) for a massless daughter.
         kCM = mi*const.kallen_sqrt(1.0, r1**2, r2**2)/2.0
-        diff_gamma *= 1/2 * np.abs(vertex_ij)**2 *(2*cost*h*kCM/mi + (1 + r1**2-r2**2) )
+        diff_gamma *= 1/2 * np.abs(vertex_ij)**2 *(-2*cost*h*kCM/mi + (1 + r1**2-r2**2) )
     else:
         logger.error(f"HNL type {HNLtype} not recognized.")
         return 0.0
@@ -171,8 +203,8 @@ def gamma_Ni_to_Nj_S(vertex_ij, mi, mj, mS, HNLtype = 'majorana'):
     gamma *= const.kallen_sqrt(1, r1**2, r2**2)
 
     if HNLtype == 'majorana':
-        # Majorana -- dependence real and imag part of vertex
-        gamma *= np.conjugate(vertex_ij)**2 * r1 - vertex_ij**2 *r1 + np.abs(vertex_ij)**2*(1 + r1**2 - r2**2)
+        # Majorana -- dependence real and imag part of vertex (see diff_gamma_Ni_to_Nj_S)
+        gamma *= np.real(np.conjugate(vertex_ij)**2 * r1 + vertex_ij**2 *r1) + np.abs(vertex_ij)**2*(1 + r1**2 - r2**2)
 
     elif HNLtype == 'dirac':
         # Dirac -- dependence only on abs value of vertex
@@ -186,12 +218,14 @@ def diff_gamma_Ni_to_Nj_V(cost, vertex_ij, mi, mj, mV, HNLtype = 'majorana', h =
 
         Differential decay rate
 
-            dGamma/dcos(theta_V) (Ni(k) -> Nj(k1) V(k2))
+            dGamma/dcos(theta) (Ni(k) -> Nj(k1) V(k2))
 
     Parameters
     ----------
     cost : float or np.ndarray
-        cosine of theta -- the angle between the vector boson and the z axis.
+        cosine of theta -- the angle between the DAUGHTER NEUTRINO Nj (k1) and the z axis
+        (the parent's direction of flight). The vector boson is at -cost. This docstring
+        used to say "the vector boson", which the formula never implemented.
     vertex_ij : float
         the coupling vertex at the amplitude level (usually kinetic mixing * dark coupling * U_di U_dj or V_ij, or C_ij)
     mi : float
@@ -259,25 +293,35 @@ def gamma_Ni_to_Nj_V(vertex_ij, mi, mj, mV, HNLtype = 'majorana'):
 
 # d(gamma)/d(cos(theta))   Ni(k) -> Nj(k1) gamma(k2)
 def diff_gamma_Ni_to_Nj_gamma(cost, vertex_ij, mi, mj, HNLtype = 'majorana', h = -1):
+    """dGamma/dcos(theta) for Ni(k) -> Nj(k1) gamma(k2), theta = angle of the DAUGHTER Nj with z.
 
+    vertex_ij is t_ij = mu_tr/2, the coefficient of Nbar_j sigma^{mu nu} P_R N_i F_{mu nu}
+    (+ h.c.) -- the same t_ij the upscattering amplitude TMM_SQR uses. With that Lagrangian
+
+        Gamma(Dirac)    = |t|^2 mi^3 (1 - rj^2)^3 / (4 pi)
+        Gamma(Majorana) = |t|^2 mi^3 (1 - rj^2)^3 / (2 pi)
+
+    Both used to be a factor of 2 smaller, i.e. the decay was normalised to a coupling
+    t/sqrt(2) while the production cross section used t. (The Majorana value, |t|^2 m^3/4pi,
+    happened to equal the textbook DIRAC width, which is how it passed an earlier check.)
+
+    For a Dirac HNL the photon carries helicity -1 and the daughter nu_L goes ALONG the
+    parent spin: (1 + h cost) in the daughter angle, i.e. (1 - h cos(theta_gamma)).
+    """
     rj = np.full_like(cost, mj/mi)
     k1CM = mi/2.0 * const.kallen_sqrt(1, rj**2, 0.0)
 
-    diff_gamma = mi**3 / 16 / np.pi
+    diff_gamma = mi**3 / 8 / np.pi
     diff_gamma *= (1 - rj**2)**2
 
     if HNLtype == 'majorana':
-        # Majorana -- independent of cost. The factor 2 is the Majorana sum itself:
-        # both the nu and nubar final states contribute, with angular dependences
-        # (1 - h cost) and (1 + h cost) that add to 2. The distribution is therefore
-        # flat, but with twice the Dirac normalisation -- the 2 was previously missing,
-        # leaving this differential inconsistent with gamma_Ni_to_Nj_gamma (which is
-        # independently confirmed by an explicit-spinor calculation to be d^2 m^3/4pi).
+        # Majorana -- independent of cost: the nu and nubar final states have angular
+        # dependences (1 + h cost) and (1 - h cost), which add to 2.
         diff_gamma *=  2 * np.abs(vertex_ij)**2 * (1 - rj**2)
 
     elif HNLtype == 'dirac':
         # Dirac -- helicity dependent
-        diff_gamma *= np.abs(vertex_ij)**2 * (1 - rj**2 - h*cost*k1CM/(mi/2.0))
+        diff_gamma *= np.abs(vertex_ij)**2 * (1 - rj**2 + h*cost*k1CM/(mi/2.0))
     else:
         logger.error(f"HNL type {HNLtype} not recognized.")
         return 0.0
@@ -285,12 +329,12 @@ def diff_gamma_Ni_to_Nj_gamma(cost, vertex_ij, mi, mj, HNLtype = 'majorana', h =
     return diff_gamma
 
 
-# gamma(Ni -> Nj V)  Ni(k) -> Nj(k1) gamma(k2)
+# gamma(Ni -> Nj gamma)  Ni(k) -> Nj(k1) gamma(k2)
 def gamma_Ni_to_Nj_gamma(vertex_ij, mi, mj, HNLtype = 'majorana'):
 
     rj = mj/mi
 
-    gamma = mi**3 / 8 / np.pi
+    gamma = mi**3 / 4 / np.pi
     gamma *= (1-rj**2)**3
 
     if HNLtype == 'majorana':
@@ -388,7 +432,10 @@ def diff_gamma_Ni_to_Nj_ell_ell(PS, process, diagrams=["total"]):
     Cih = process.Cih
     Dih = process.Dih
     Sih = process.Sih
-    dij = process.Tih / 2
+    # The dipole vertex is 2 t sigma^{mu nu} q_nu with t = Tih = mu_tr/2, the same t the
+    # upscattering amplitude and the two-body N -> nu gamma rate use. This used to be
+    # Tih / 2, which made the N -> nu l+ l- (virtual photon) rate a factor 4 too small.
+    dij = process.Tih
 
     Cv = process.Cv
     Ca = process.Ca
@@ -408,6 +455,36 @@ def diff_gamma_Ni_to_Nj_ell_ell(PS, process, diagrams=["total"]):
     k2k3 = (t - m2**2 - m3**2) / 2
     k2k4 = (u - m4**2 - m2**2) / 2
     k3k4 = (v - m4**2 - m3**2) / 2
+
+    # ---------------------------------------------------------------------------------
+    # Scalar x vector interference, re-derived for the decay vertices
+    #     vector  gN Nbar_4 gamma^mu P_L N_1,   scalar  Sih Nbar_4 P_R N_1,
+    # i.e. the hermitian conjugates of the production vertices. With both chiralities of
+    # the parent present the interference survives for a MASSLESS daughter (it goes
+    # through the parent mass); the expressions it replaces assumed P_L in the scalar
+    # vertex and were therefore proportional to m4. Sum over final spins:
+    #   N^mu = m1 k4^mu + (k4.s) k1^mu - (k1.k4) s^mu                  (Dirac)
+    #   N^mu = 2 [ (k4.s) k1^mu - (k1.k4 + m1 m4) s^mu ]               (Majorana)
+    #   L_mu = 4 gV Ds (m2 k3 - m3 k2)_mu - 4 gA Dp (m3 k2 + m2 k3)_mu
+    #   2 Re(M_V M_S^*) = -2 gN Sih N.L / ((t - MV^2)(t - MS^2)),
+    # with s = (0, 0, 0, h) the parent spin four-vector in its rest frame. Checked point by
+    # point against explicit spinors (tests/test_decays.py).
+    _sk3 = -h * c3 * k3CM
+    _sk4 = -h * c4 * k4CM
+    _sk2 = -(_sk3 + _sk4)
+    _k1k2 = k2k3 + k2k4 + m2 * m2
+    _k1k3 = k2k3 + k3k4 + m3 * m3
+    _k1k4 = k2k4 + k3k4 + m4 * m4
+    _t = 2 * k2k3 + m2 * m2 + m3 * m3
+
+    def _vector_scalar_interference(gN, gV, gA, MV):
+        a2 = -4 * m3 * (gV * Ds + gA * Dp)  # coefficient of k2_mu in L_mu
+        a3 = 4 * m2 * (gV * Ds - gA * Dp)  # coefficient of k3_mu in L_mu
+        if process.HNLtype == "dirac":
+            NL = m1 * (a2 * k2k4 + a3 * k3k4) + _sk4 * (a2 * _k1k2 + a3 * _k1k3) - _k1k4 * (a2 * _sk2 + a3 * _sk3)
+        else:
+            NL = 2 * (_sk4 * (a2 * _k1k2 + a3 * _k1k3) - (_k1k4 + m1 * m4) * (a2 * _sk2 + a3 * _sk3))
+        return -2 * gN * Sih * Sflag * NCflag * NL / ((_t - MV * MV) * (_t - MSCALAR * MSCALAR))
 
     # fmt: off
     # Dirac
@@ -436,9 +513,17 @@ def diff_gamma_Ni_to_Nj_ell_ell(PS, process, diagrams=["total"]):
             return (16*Cih*Dih*(Cv*Da*(k2k3*(k2k4 - k3k4) + c3*h*k3CM*(k2k4 + k3k4)*m1 + c4*h*k3k4*k4CM*m1 - k3k4*(m2*m2) + k2k4*(m3*m3)) + Ca*Dv*(k2k3*(k2k4 - k3k4) + c3*h*k3CM*(k2k4 + k3k4)*m1 + c4*h*k3k4*k4CM*m1 - k3k4*(m2*m2) + k2k4*(m3*m3)) + Ca*Da*(k2k3*(k2k4 + k3k4) - c3*h*k3CM*k3k4*m1 - c4*h*k3k4*k4CM*m1 + k3k4*(m2*m2) - k3k4*m2*m3 - c4*h*k4CM*m1*m2*m3 + k2k4*(2*k3k4 + c3*h*k3CM*m1 - m2*m3 + m3*m3) - m2*m3*(m4*m4)) + Cv*Dv*(k2k3*(k2k4 + k3k4) - c3*h*k3CM*k3k4*m1 - c4*h*k3k4*k4CM*m1 + k3k4*(m2*m2) + k3k4*m2*m3 + c4*h*k4CM*m1*m2*m3 + k2k4*(2*k3k4 + c3*h*k3CM*m1 + m3*(m2 + m3)) + m2*m3*(m4*m4)))*(NCflag*NCflag))/((2*k2k3 + m2*m2 + m3*m3 - MZBOSON*MZBOSON)*(2*k2k3 + m2*m2 + m3*m3 - MZPRIME*MZPRIME))
         # KinMix + Scalar interference
         def Amp_KinMix_Scalar_inter():
-            return (8*Dih*Ds*Dv*((k2k3 + k3k4 + c3*h*k3CM*m1)*m2 - (k2k3 + k2k4 - h*(c3*k3CM + c4*k4CM)*m1 + m2*m2)*m3 + m2*(m3*m3))*m4*NCflag*Sflag*Sih)/((2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR)*(2*k2k3 + m2*m2 + m3*m3 - MZPRIME*MZPRIME))
+            return _vector_scalar_interference(Dih, Dv, Da, MZPRIME)
+
+        # CHIRALITY of the scalar and dipole vertices. Production goes through
+        # Nbar P_L nu and Nbar sigma P_L nu, so the decay vertex is the hermitian conjugate,
+        # nubar P_R N and nubar sigma P_R N: the parent enters RIGHT-chiral. The two
+        # expressions below were derived with P_L on the parent instead, which mirrors
+        # every polarization-dependent term. Evaluating them at -h is exactly the P_R
+        # result (a parity flip of the neutral-lepton line; the charged-lepton currents
+        # here are parity conserving). Checked against explicit spinors.
         # transition magnetic moment SQR
-        def Amp_TMM_SQR():
+        def Amp_TMM_SQR(h=-h):
             return (16*(dij*dij)*(DIP*DIP)*(eQED*eQED)*(4*(k2k3*k2k3)*(k2k4 + k3k4) + 4*(k3k4*k3k4)*m2*(m2 + m3) + k3k4*m2*(4*c3*h*k3CM*m1*m2 + m3*(8*k2k4 - 4*c4*h*k4CM*m1 + 3*(m2*m2) + 2*m2*m3 + 3*(m3*m3))) + k2k3*(4*(k2k4*k2k4) + 4*(k3k4*k3k4) + 4*c3*h*k3CM*k3k4*m1 - 4*h*k2k4*(c3*k3CM + c4*k4CM)*m1 + 3*k2k4*((m2 + m3)*(m2 + m3)) + (m2 + m3)*(m2 + m3)*(3*k3k4 - c4*h*k4CM*m1 - m4*m4)) + m3*(4*(k2k4*k2k4)*(m2 + m3) + k2k4*(3*(m2*m2*m2) - 4*c3*h*k3CM*m1*m3 + 2*(m2*m2)*m3 + 3*m2*(m3*m3) - 4*c4*h*k4CM*m1*(m2 + m3)) - m2*((m2 + m3)*(m2 + m3))*(c4*h*k4CM*m1 + m4*m4))))/((2*k2k3 + m2*m2 + m3*m3)*(2*k2k3 + m2*m2 + m3*m3))
         # transition magnetic moment and NC interference
         def Amp_TMM_NC_inter():
@@ -447,11 +532,13 @@ def diff_gamma_Ni_to_Nj_ell_ell(PS, process, diagrams=["total"]):
         def Amp_TMM_KinMix_inter():
             return 0.0
         # scalar term SQR
-        def Amp_Scalar_SQR():
-            return (-4*(Ds*Ds*(-k2k3 + m2*m3) + Dp*Dp*(k2k3 + m2*m3))*(k2k4 + k3k4 + c4*h*k4CM*m1 + m4*m4)*(Sflag*Sflag)*(Sih*Sih))/((2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR)*(2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR))
+        def Amp_Scalar_SQR(h=-h):
+            # lepton trace: 4 [Ds^2 (k2.k3 - m2 m3) + Dp^2 (k2.k3 + m2 m3)]. The pseudoscalar term used to
+            # enter with the wrong sign here (a NEGATIVE rate for Dp != 0); the Majorana branch had it right.
+            return (4*(Ds*Ds*(k2k3 - m2*m3) + Dp*Dp*(k2k3 + m2*m3))*(k2k4 + k3k4 + c4*h*k4CM*m1 + m4*m4)*(Sflag*Sflag)*(Sih*Sih))/((2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR)*(2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR))
         # scalar + SM NC term
         def Amp_Scalar_NC_inter():
-            return (8*Cih*Cv*Ds*((k2k3 + k3k4 + c3*h*k3CM*m1)*m2 - (k2k3 + k2k4 - h*(c3*k3CM + c4*k4CM)*m1 + m2*m2)*m3 + m2*(m3*m3))*m4*NCflag*Sflag*Sih)/((2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR)*(2*k2k3 + m2*m2 + m3*m3 - MZBOSON*MZBOSON))
+            return _vector_scalar_interference(Cih, Cv, Ca, MZBOSON)
         # scalar + TMM interference
         # def Amp_Scalar_TMM_inter():
             # return
@@ -481,9 +568,16 @@ def diff_gamma_Ni_to_Nj_ell_ell(PS, process, diagrams=["total"]):
             return (32*Cih*Dih*(Cv*Dv*(2*k2k4*k3k4 + k3k4*m2*(m2 + m3) + k2k4*m3*(m2 + m3) + 2*m1*m2*m3*m4 + m2*m3*(m4*m4) + k2k3*(k2k4 + k3k4 + m1*m4)) + Ca*Da*(2*k2k4*k3k4 + k3k4*m2*(m2 - m3) + k2k4*m3*(-m2 + m3) - m2*m3*m4*(2*m1 + m4) + k2k3*(k2k4 + k3k4 + m1*m4)) + Cv*Da*h*(c4*k4CM*(k3k4*m1 + (k2k3 + k3k4 + m3*m3)*m4) + c3*k3CM*((k2k4 + k3k4)*m1 + (2*k2k3 + k2k4 + k3k4 + m2*m2 + m3*m3)*m4)) + Ca*Dv*h*(c4*k4CM*(k3k4*m1 + (k2k3 + k3k4 + m3*m3)*m4) + c3*k3CM*((k2k4 + k3k4)*m1 + (2*k2k3 + k2k4 + k3k4 + m2*m2 + m3*m3)*m4)))*(NCflag*NCflag))/((2*k2k3 + m2*m2 + m3*m3 - MZBOSON*MZBOSON)*(2*k2k3 + m2*m2 + m3*m3 - MZPRIME*MZPRIME))
         # KinMix + Scalar interference
         def Amp_KinMix_Scalar_inter():
-            return (8*Dih*(m1*(Ds*Dv*(-(k3k4*m2) + k2k4*m3) + Da*Dp*(k3k4*m2 + k2k4*m3)) - ((Da*Dp - Ds*Dv)*(k2k3 + k3k4)*m2 + (Da*Dp + Ds*Dv)*(k2k3 + k2k4 + m2*m2)*m3 + (Da*Dp - Ds*Dv)*m2*(m3*m3))*m4 - c3*h*k3CM*(Da*Dp*(m2 - m3) - Ds*Dv*(m2 + m3))*(k2k4 + k3k4 + m4*(m1 + m4)) + c4*h*k4CM*(Ds*Dv*(k2k3*(-m2 + m3) + k3k4*(-m2 + m3) + m3*(2*k2k4 + m2*(m2 - m3) + m4*(m1 + m4))) + Da*Dp*(k2k3*(m2 + m3) + k3k4*(m2 + m3) + m3*(2*k2k4 + m2*(m2 + m3) + m4*(m1 + m4)))))*NCflag*Sflag*Sih)/((2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR)*(2*k2k3 + m2*m2 + m3*m3 - MZPRIME*MZPRIME))
+            return _vector_scalar_interference(Dih, Dv, Da, MZPRIME)
         # transition magnetic moment SQR
+        # Majorana: both nubar sigma P_R N and its conjugate reach the final state, so the
+        # rate is the sum of the two chiralities -- the Dirac expression at +h and -h. It
+        # used to be the Dirac expression alone (half the rate, and with a polarization
+        # dependence a Majorana HNL does not have). Exact for a massless daughter; a
+        # massive daughter has an extra mass-insertion term ~ m4 that is not included.
         def Amp_TMM_SQR():
+            return _Amp_TMM_SQR_chiral(h) + _Amp_TMM_SQR_chiral(-h)
+        def _Amp_TMM_SQR_chiral(h):
             return (16*(dij*dij)*(DIP*DIP)*(eQED*eQED)*(4*(k2k3*k2k3)*(k2k4 + k3k4) + 4*(k3k4*k3k4)*m2*(m2 + m3) + k3k4*m2*(4*c3*h*k3CM*m1*m2 + m3*(8*k2k4 - 4*c4*h*k4CM*m1 + 3*(m2*m2) + 2*m2*m3 + 3*(m3*m3))) + k2k3*(4*(k2k4*k2k4) + 4*(k3k4*k3k4) + 4*c3*h*k3CM*k3k4*m1 - 4*h*k2k4*(c3*k3CM + c4*k4CM)*m1 + 3*k2k4*((m2 + m3)*(m2 + m3)) + (m2 + m3)*(m2 + m3)*(3*k3k4 - c4*h*k4CM*m1 - m4*m4)) + m3*(4*(k2k4*k2k4)*(m2 + m3) + k2k4*(3*(m2*m2*m2) - 4*c3*h*k3CM*m1*m3 + 2*(m2*m2)*m3 + 3*m2*(m3*m3) - 4*c4*h*k4CM*m1*(m2 + m3)) - m2*((m2 + m3)*(m2 + m3))*(c4*h*k4CM*m1 + m4*m4))))/((2*k2k3 + m2*m2 + m3*m3)*(2*k2k3 + m2*m2 + m3*m3))
         # transition magnetic moment and NC interference
         def Amp_TMM_NC_inter():
@@ -492,11 +586,14 @@ def diff_gamma_Ni_to_Nj_ell_ell(PS, process, diagrams=["total"]):
         def Amp_TMM_KinMix_inter():
             return 0.0 #(16*Dih*dij*DIP*eQED*h*(2*Da*(k2k4 + k3k4) + Dv*(-2*k2k4 + 2*k3k4 - m2*m2 + m3*m3))*NCflag*Eps(Momentum(k2),Momentum(k3),Momentum(k4),Momentum(s)))/((2*k2k3 + m2*m2 + m3*m3)*(2*k2k3 + m2*m2 + m3*m3 - MZPRIME*MZPRIME))
         # scalar term SQR
+        # Majorana: the neutral-lepton line is s (P_R + P_L), whose trace is
+        # 2 (k1.k4 + m1 m4) with no polarization dependence. This used to be the Dirac
+        # (single-chirality) expression: half the rate and a spurious h dependence.
         def Amp_Scalar_SQR():
-            return (4*(Ds*Ds*(k2k3 - m2*m3) + Dp*Dp*(k2k3 + m2*m3))*(k2k4 + k3k4 + c4*h*k4CM*m1 + m4*m4)*(Sflag*Sflag)*(Sih*Sih))/((2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR)*(2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR))
+            return (4*(Ds*Ds*(k2k3 - m2*m3) + Dp*Dp*(k2k3 + m2*m3))*2*(k2k4 + k3k4 + m4*m4 + m1*m4)*(Sflag*Sflag)*(Sih*Sih))/((2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR)*(2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR))
         # scalar + SM NC term
         def Amp_Scalar_NC_inter():
-            return (8*Cih*(m1*(Cv*Ds*(-(k3k4*m2) + k2k4*m3) + Ca*Dp*(k3k4*m2 + k2k4*m3)) - ((Ca*Dp - Cv*Ds)*(k2k3 + k3k4)*m2 + (Ca*Dp + Cv*Ds)*(k2k3 + k2k4 + m2*m2)*m3 + (Ca*Dp - Cv*Ds)*m2*(m3*m3))*m4 - c3*h*k3CM*(Ca*Dp*(m2 - m3) - Cv*Ds*(m2 + m3))*(k2k4 + k3k4 + m4*(m1 + m4)) + c4*h*k4CM*(Cv*Ds*(k2k3*(-m2 + m3) + k3k4*(-m2 + m3) + m3*(2*k2k4 + m2*(m2 - m3) + m4*(m1 + m4))) + Ca*Dp*(k2k3*(m2 + m3) + k3k4*(m2 + m3) + m3*(2*k2k4 + m2*(m2 + m3) + m4*(m1 + m4)))))*NCflag*Sflag*Sih)/((2*k2k3 + m2*m2 + m3*m3 - MSCALAR*MSCALAR)*(2*k2k3 + m2*m2 + m3*m3 - MZBOSON*MZBOSON))
+            return _vector_scalar_interference(Cih, Cv, Ca, MZBOSON)
         # scalar + TMM interference
         # def Amp_Scalar_TMM_inter():
             # return

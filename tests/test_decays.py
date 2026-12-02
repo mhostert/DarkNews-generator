@@ -177,14 +177,25 @@ def test_widths_match_external_references():
     textbook_V = v**2 / (32 * np.pi) * mi**3 / mV**2 * (1 - r**2) ** 2 * (1 + 2 * r**2)
     got_V = float(dr.gamma_Ni_to_Nj_V(v, mi, 0.0, mV, HNLtype="dirac"))
 
-    # N -> nu gamma via a dipole d: Gamma = d^2 m^3 / 4pi, confirmed independently by
-    # an explicit-spinor calculation (MINT physics_studies/validate_dipole_xsecs.py)
-    anchor_gamma = v**2 * mi**3 / (4 * np.pi)
-    got_gamma = float(dr.gamma_Ni_to_Nj_gamma(v, mi, 0.0, HNLtype="majorana"))
+    # N -> nu gamma for L = d nubar_L sigma^{mu nu} N F_{mu nu} + h.c.: the textbook DIRAC
+    # width is d^2 m^3 / 4pi, and a Majorana N decays twice as fast (nu and nubar final
+    # states). DarkNews used to return d^2 m^3/8pi and d^2 m^3/4pi -- half of each -- and an
+    # earlier version of this test matched the Majorana number against the Dirac formula.
+    # d here is t = mu_tr/2, the coupling the production cross section uses.
+    dirac_gamma = v**2 * mi**3 / (4 * np.pi)
+    got_dirac = float(dr.gamma_Ni_to_Nj_gamma(v, mi, 0.0, HNLtype="dirac"))
+    got_majorana = float(dr.gamma_Ni_to_Nj_gamma(v, mi, 0.0, HNLtype="majorana"))
+
+    # S -> l+ l- for a scalar coupling: g^2 m_S beta^3 / 8pi
+    g, mS, ml = 0.3, 1.0, 0.2
+    textbook_S = g**2 * mS / (8 * np.pi) * (1 - 4 * ml**2 / mS**2) ** 1.5
+    got_S = float(dr.gamma_S_to_ell_ell(g, mS, ml))
 
     with assert_all() as errors:
-        errors.append(soft_assert(abs(got_V / textbook_V - 1.0) < 1e-9, f"N -> nu V width {got_V:.6e} != textbook {textbook_V:.6e}"))
-        errors.append(soft_assert(abs(got_gamma / anchor_gamma - 1.0) < 1e-9, f"N -> nu gamma width {got_gamma:.6e} != d^2 m^3/4pi {anchor_gamma:.6e}"))
+        errors.append(soft_assert(abs(got_V / textbook_V - 1.0) < 1e-9, f"N -> nu V width {got_V:.6e} != textbook {textbook_V:.6e}\n"))
+        errors.append(soft_assert(abs(got_dirac / dirac_gamma - 1.0) < 1e-9, f"Dirac N -> nu gamma width {got_dirac:.6e} != d^2 m^3/4pi {dirac_gamma:.6e}\n"))
+        errors.append(soft_assert(abs(got_majorana / (2 * dirac_gamma) - 1.0) < 1e-9, f"Majorana N -> nu gamma width {got_majorana:.6e} != d^2 m^3/2pi\n"))
+        errors.append(soft_assert(abs(got_S / textbook_S - 1.0) < 1e-9, f"S -> l l width {got_S:.6e} != textbook {textbook_S:.6e}\n"))
 
 
 # ---------------------------------------------------------------------------------------
@@ -256,25 +267,15 @@ def test_three_body_differential_width_matches_the_generator(hnltype, leptons, m
     assert worst < CLOSED_LOOP_RTOL, f"differential_width disagrees with the generator's integrand by up to {worst:.3e}"
 
 
-# Two-body decays. For a Majorana HNL the distributions are flat, so the loop closes
-# trivially. For a Dirac HNL it does NOT, and this is recorded rather than papered over:
-# the generator and differential_width disagree about which particle `cost` belongs to.
-#   * integrands.py samples `cost` and phase_space.two_body_decay puts the DAUGHTER
-#     neutrino (k2) at that angle, with the photon/mediator back to back at -cost;
-#   * differential_width passes the cosine of the PHOTON/MEDIATOR direction, which is also
-#     what the diff_gamma_Ni_to_Nj_V docstring says cost means.
-# The two therefore differ by exactly cost -> -cost (verified to 1e-13), so one of them
-# has the forward/backward asymmetry of a polarised Dirac HNL mirrored. A helicity
-# argument for N_R -> nu_L gamma gives dGamma ~ (1 - h cos(theta_gamma)), which would make
-# differential_width right and the GENERATED Dirac angular distributions mirrored -- but
-# that is a physics call for the maintainers, and changing the generator moves every
-# seeded Dirac reference. Marked strict so that whoever settles it is told to update this.
-_DIRAC_ANGLE_CONVENTION = pytest.mark.xfail(
-    strict=True, reason="open question: the generator takes cost as the daughter-neutrino angle, differential_width as the photon/mediator angle"
-)
-
-
-@pytest.mark.parametrize("hnltype", ["majorana", pytest.param("dirac", marks=_DIRAC_ANGLE_CONVENTION)])
+# Two-body decays. The generator samples `cost` and phase_space.two_body_decay puts the
+# DAUGHTER neutrino at that angle, with the photon/mediator back to back. The polarized
+# rates in decay_rates.py and differential_width now all use that same angle. They did
+# not: the scalar and photon rates were written in the boson angle, the vector rate in the
+# daughter angle, and differential_width passed the boson angle to all three -- so for a
+# Dirac HNL the generator mirrored the photon and scalar channels and differential_width
+# mirrored the vector one. Which reading is PHYSICAL is settled against explicit spinors
+# further down; this test only requires the two code paths to agree.
+@pytest.mark.parametrize("hnltype", ["majorana", "dirac"])
 @pytest.mark.parametrize("channel", ["photon", "on-shell vector"])
 @pytest.mark.parametrize("h", [-1, +1])
 def test_two_body_differential_width_matches_the_generator(hnltype, channel, h):
@@ -312,3 +313,168 @@ def test_two_body_differential_width_matches_the_generator(hnltype, channel, h):
 
     worst = float(np.max(np.abs(got / expected - 1.0)))
     assert worst < CLOSED_LOOP_RTOL, f"differential_width disagrees with the generator's integrand by up to {worst:.3e}"
+
+
+# ---------------------------------------------------------------------------------------
+# Every decay formula against explicit Dirac spinors
+# ---------------------------------------------------------------------------------------
+# The reference values at the top of this file pin the formulas to themselves, and the
+# closed-loop tests pin differential_width to the generator. Neither can tell whether the
+# formulas describe the right Lagrangian. These do: tests/spinor_reference.py computes the
+# same polarized rates from 4x4 gamma matrices and explicit spinors, with the decay vertices
+# fixed as the hermitian conjugates of the production ones (which test_amplitudes.py checks
+# against the same module). A ratio of exactly 1 at every phase-space point confirms the
+# chirality and normalisation of each vertex, which particle carries which momentum, the
+# helicity sign, and the Dirac/Majorana treatment.
+SPINOR_RTOL = 1e-8
+
+
+@pytest.mark.parametrize("channel", ["vector", "scalar", "photon"])
+@pytest.mark.parametrize("hnltype", ["dirac", "majorana"])
+@pytest.mark.parametrize("h", [-1, +1])
+@pytest.mark.parametrize("mi, mj, mX", [(0.42, 0.0, 0.03), (0.42, 0.0, 0.30), (0.42, 0.15, 0.10)])
+def test_two_body_rates_match_explicit_spinors(channel, hnltype, h, mi, mj, mX):
+    """dGamma/dcos(theta_daughter) for N -> N' + {Z', h', gamma}, shape and normalisation."""
+    from . import spinor_reference as sr
+
+    coupling = 0.7
+    costs = np.linspace(-0.9, 0.9, 7)
+    if channel == "vector":
+        got = dr.diff_gamma_Ni_to_Nj_V(costs, coupling, mi, mj, mX, HNLtype=hnltype, h=h)
+        total = dr.gamma_Ni_to_Nj_V(coupling, mi, mj, mX, HNLtype=hnltype)
+    elif channel == "scalar":
+        got = dr.diff_gamma_Ni_to_Nj_S(costs, coupling, mi, mj, mX, HNLtype=hnltype, h=h)
+        total = dr.gamma_Ni_to_Nj_S(coupling, mi, mj, mX, HNLtype=hnltype)
+    else:
+        mX = 0.0
+        got = dr.diff_gamma_Ni_to_Nj_gamma(costs, coupling, mi, mj, HNLtype=hnltype, h=h)
+        total = dr.gamma_Ni_to_Nj_gamma(coupling, mi, mj, HNLtype=hnltype)
+
+    expected = np.array([sr.two_body_rate(channel, coupling, mi, mj, mX, c, h, hnltype == "majorana") for c in costs])
+    worst = float(np.max(np.abs(np.real(got) / expected - 1.0)))
+    assert worst < SPINOR_RTOL, f"{channel} ({hnltype}, h={h:+d}): differential rate differs from explicit spinors by up to {worst:.2e}"
+
+    # the total is the integral of the differential; integrate the spinor result exactly
+    # (it is linear in cost) and compare with the closed-form total
+    lo, hi = (sr.two_body_rate(channel, coupling, mi, mj, mX, c, h, hnltype == "majorana") for c in (-0.5, 0.5))
+    assert abs(float(np.real(total)) / (lo + hi) - 1.0) < SPINOR_RTOL, f"{channel} ({hnltype}): total width differs from the integrated spinor rate"
+
+
+def test_scalar_to_leptons_matches_explicit_spinors():
+    from . import spinor_reference as sr
+
+    for mS, ml in ((1.0, 0.2), (0.3, 0.1057), (1.25, 0.000511)):
+        got, expected = float(dr.gamma_S_to_ell_ell(0.3, mS, ml)), sr.scalar_to_leptons_width(0.3, mS, ml)
+        assert abs(got / expected - 1.0) < SPINOR_RTOL, f"S -> l l (mS={mS}, ml={ml}): {got:.6e} vs spinors {expected:.6e}"
+
+
+def _three_body_case(hnltype, h, leptons, m4, couplings, model_extra=None, m_daughter=None):
+    """A FermionDileptonDecay with every coupling zeroed except the ones under test."""
+    from DarkNews import pdg
+    from DarkNews.model import ThreePortalModel
+    from DarkNews.processes import FermionDileptonDecay
+
+    lminus, lplus = (pdg.electron, pdg.positron) if leptons == "ee" else (pdg.muon, pdg.antimuon)
+    model = ThreePortalModel(m4=m4, mzprime=1.25, epsilon=1e-3, Umu4=1e-3, gD=1.0, HNLtype=hnltype, **(model_extra or {}))
+    case = FermionDileptonDecay(nu_parent=pdg.neutrino4, nu_daughter=pdg.nulight, final_lepton1=lminus, final_lepton2=lplus, TheoryModel=model, h_parent=h)
+    for name in ("Cih", "Dih", "Sih", "Tih", "CC_mixing1", "CC_mixing2", "Cv", "Ca", "Dv", "Da", "Ds", "Dp"):
+        setattr(case, name, 0.0)
+    for name, value in couplings.items():
+        setattr(case, name, value)
+    if m_daughter is not None:
+        case.m_daughter = m_daughter
+    return case
+
+
+def _three_body_amplitudes(name, case, majorana):
+    from DarkNews import const
+
+    from . import spinor_reference as sr
+
+    zprime = sr.amp_vector_exchange(case.Dih, case.mzprime, case.Dv, case.Da, majorana, longitudinal=False)
+    zboson = sr.amp_vector_exchange(case.Cih, const.MZBOSON, case.Cv, case.Ca, majorana, longitudinal=False)
+    scalar = sr.amp_scalar_exchange(case.Sih, case.mhprime, case.Ds, case.Dp, majorana)
+    return {
+        "zprime": [zprime],
+        "zboson": [zboson],
+        "wboson": [sr.amp_charged_current(const.gweak, const.MW)],
+        "dipole": [sr.amp_dipole(case.Tih, const.eQED, majorana)],
+        "scalar": [scalar],
+        "zprime+scalar": [zprime, scalar],
+        "zboson+scalar": [zboson, scalar],
+    }[name]
+
+
+_SCALAR_MODEL = dict(s_mu4=1e-3, theta=1e-3, mhprime=1.25)
+_DIPOLE_MODEL = dict(mu_tr_mu4=1e-6)
+# label: (amplitudes, DarkNews diagram, couplings, leptons, m4, daughter mass, extra model kwargs)
+_THREE_BODY_CASES = {
+    "Z' exchange, vector coupling": ("zprime", "KinMix_SQR", dict(Dih=0.3, Dv=0.2), "ee", 0.150, None, None),
+    "Z' exchange, V and A, muons, massive daughter": ("zprime", "KinMix_SQR", dict(Dih=0.3, Dv=0.2, Da=0.11), "mumu", 0.400, 0.05, None),
+    "Z exchange (neutral current)": ("zboson", "NC_SQR", dict(Cih=0.3, Cv=0.2, Ca=0.11), "ee", 0.150, None, None),
+    "W exchange (charged current)": ("wboson", "CC_SQR", dict(CC_mixing1=1.0), "mumu", 0.400, None, None),
+    "dipole, electrons": ("dipole", "TMM_SQR", dict(Tih=0.3), "ee", 0.150, None, _DIPOLE_MODEL),
+    "dipole, muons": ("dipole", "TMM_SQR", dict(Tih=0.3), "mumu", 0.400, None, _DIPOLE_MODEL),
+    "scalar exchange, S and P, massive daughter": ("scalar", "Scalar_SQR", dict(Sih=0.3, Ds=0.2, Dp=0.13), "mumu", 0.400, 0.05, _SCALAR_MODEL),
+    "Z' and scalar together": ("zprime+scalar", "total", dict(Dih=0.3, Dv=0.2, Da=0.11, Sih=0.3, Ds=0.2, Dp=0.13), "mumu", 0.400, None, _SCALAR_MODEL),
+    "Z' and scalar together, massive daughter": ("zprime+scalar", "total", dict(Dih=0.3, Dv=0.2, Da=0.11, Sih=0.3, Ds=0.2, Dp=0.13), "mumu", 0.400, 0.05, _SCALAR_MODEL),
+    "Z and scalar together": ("zboson+scalar", "total", dict(Cih=30.0, Cv=20.0, Ca=11.0, Sih=3e-4, Ds=0.2, Dp=0.13), "ee", 0.150, 0.02, _SCALAR_MODEL),
+}
+
+
+def _three_body_worst(label, hnltype, h, n=10, cases=_THREE_BODY_CASES, amplitudes=None):
+    from . import spinor_reference as sr
+
+    amp_name, diagram, couplings, leptons, m4, m_daughter, model_extra = cases[label]
+    case = _three_body_case(hnltype, h, leptons, m4, couplings, model_extra, m_daughter)
+    masses = (case.m_parent, case.mm, case.mp, case.m_daughter)
+    amps = amplitudes(case) if amplitudes else _three_body_amplitudes(amp_name, case, hnltype == "majorana")
+    rng = np.random.default_rng(20261202)
+    ratios = []
+    for _ in range(n):
+        k2, k3, k4 = sr.three_body_point(masses, rng)
+        got = float(np.ravel(np.real(dr.diff_gamma_Ni_to_Nj_ell_ell(sr.three_body_variables(masses, k2, k3, k4), case, diagrams=[diagram])))[0])
+        ratios.append(got / sr.three_body_rate(amps, masses, k2, k3, k4, h))
+    return np.array(ratios)
+
+
+@pytest.mark.parametrize("label", list(_THREE_BODY_CASES))
+@pytest.mark.parametrize("hnltype", ["dirac", "majorana"])
+@pytest.mark.parametrize("h", [-1, +1])
+def test_three_body_rates_match_explicit_spinors(label, hnltype, h):
+    """N -> l- l+ N', diagram by diagram, at random phase-space points.
+
+    The momenta come from an independent phase-space generator, and the variables DarkNews
+    takes -- t = m23^2, u = m24^2, the l+ polar angle c3 and phi34 -- are MEASURED from them,
+    so this also confirms the particle-to-momentum assignment (k2 = l-, k3 = l+, k4 = N').
+    """
+    ratios = _three_body_worst(label, hnltype, h)
+    worst = float(np.max(np.abs(ratios - 1.0)))
+    assert worst < SPINOR_RTOL, f"{label} ({hnltype}, h={h:+d}): DarkNews / explicit spinors = {ratios}"
+
+
+def test_three_body_known_approximations():
+    """Two places where the three-body expressions are knowingly not exact.
+
+    Pinned so that they stay small, and so that fixing either one is noticed.
+    """
+    from DarkNews import const
+
+    from . import spinor_reference as sr
+
+    with assert_all() as errors:
+        # 1. The massive-vector propagator is taken as -g_munu / (q^2 - M^2): the q_mu q_nu / M^2
+        #    term is dropped. Exact for a vector lepton coupling (conserved current); for an
+        #    axial coupling it costs ~ m_l m_N / M^2, here 0.8% for muons and M = 1.25 GeV.
+        label = "Z' exchange, V and A, muons, massive daughter"
+        full = lambda case: [sr.amp_vector_exchange(case.Dih, case.mzprime, case.Dv, case.Da, False, longitudinal=True)]  # noqa: E731
+        ratios = _three_body_worst(label, "dirac", -1, amplitudes=full)
+        worst = float(np.max(np.abs(ratios - 1.0)))
+        errors.append(soft_assert(1e-4 < worst < 3e-2, f"dropping q_mu q_nu/M^2 should cost about 1% here, got {worst:.2e}\n"))
+
+        # 2. A Majorana HNL decaying through the dipole to a MASSIVE daughter is missing a
+        #    mass-insertion term ~ m4 (the massless-daughter case, N -> nu l l, is exact).
+        cases = {"x": ("dipole", "TMM_SQR", dict(Tih=0.3), "mumu", 0.400, 0.05, _DIPOLE_MODEL)}
+        ratios = _three_body_worst("x", "majorana", -1, cases=cases)
+        errors.append(soft_assert(0.3 < float(np.mean(ratios)) < 0.999, f"Majorana dipole to a massive daughter is expected to be low, got {ratios}\n"))
+        del const
