@@ -185,3 +185,130 @@ def test_widths_match_external_references():
     with assert_all() as errors:
         errors.append(soft_assert(abs(got_V / textbook_V - 1.0) < 1e-9, f"N -> nu V width {got_V:.6e} != textbook {textbook_V:.6e}"))
         errors.append(soft_assert(abs(got_gamma / anchor_gamma - 1.0) < 1e-9, f"N -> nu gamma width {got_gamma:.6e} != d^2 m^3/4pi {anchor_gamma:.6e}"))
+
+
+# ---------------------------------------------------------------------------------------
+# differential_width(momenta): the public "re-evaluate the rate from four-momenta" API
+# ---------------------------------------------------------------------------------------
+# Nothing above reaches FermionDileptonDecay.differential_width or
+# FermionSinglePhotonDecay.differential_width: the generator never calls them (its
+# integrand evaluates the rate straight from the sampled variables), so they are used
+# only by external reweighting code -- and were wrong for a long time without any test
+# noticing. The three-body branch had THREE separate errors:
+#   * t = m23^2 and u = m24^2 were bare dot products, i.e. missing the masses and a
+#     factor 2 (exactly half the right value for electrons; outside the physical region,
+#     hence nan, for muons). Fixed upstream in PR #42;
+#   * phi34 was the difference of the two azimuths about z rather than the azimuth of k4
+#     about the k3 axis, which is what the matrix element is written in.
+# The tests below close the loop: sample the generator's own variables, build momenta with
+# the generator's own phase-space routine, boost them to an arbitrary lab frame, and
+# require differential_width to return the rate the generator's integrand has at that
+# point. Boosting loses a few digits, hence a tolerance looser than RTOL.
+CLOSED_LOOP_RTOL = 1e-6
+N_CLOSED_LOOP = 2000
+
+
+def _random_boost(rng, n):
+    return {"EP_LAB": 1.0 + rng.random(n), "costP_LAB": 2 * rng.random(n) - 1, "phiP_LAB": 2 * np.pi * rng.random(n)}
+
+
+@pytest.mark.parametrize("hnltype", ["majorana", "dirac"])
+@pytest.mark.parametrize("leptons, m4", [("ee", 0.150), ("mumu", 0.400)])
+@pytest.mark.parametrize("h", [-1, +1])
+def test_three_body_differential_width_matches_the_generator(hnltype, leptons, m4, h):
+    from DarkNews import pdg, phase_space
+    from DarkNews.model import ThreePortalModel
+    from DarkNews.processes import FermionDileptonDecay
+
+    lminus, lplus = (pdg.electron, pdg.positron) if leptons == "ee" else (pdg.muon, pdg.antimuon)
+    model = ThreePortalModel(m4=m4, mzprime=1.25, epsilon=1e-3, Umu4=1e-3, gD=1.0, HNLtype=hnltype)
+    case = FermionDileptonDecay(nu_parent=pdg.neutrino4, nu_daughter=pdg.nulight, final_lepton1=lminus, final_lepton2=lplus, TheoryModel=model, h_parent=h)
+    assert case.vector_off_shell and case.scalar_off_shell, "benchmark must be a genuine three-body decay"
+
+    rng = np.random.default_rng(20261202)
+    n = N_CLOSED_LOOP
+    masses = np.array([case.m_parent, case.mm, case.mp, case.m_daughter])
+
+    # exactly the variables, and the limits, of integrands.HNLDecay
+    tmin, tmax = phase_space.three_body_tmin(*masses), phase_space.three_body_tmax(*masses)
+    t = tmin + (tmax - tmin) * rng.random(n)
+    umin, umax = phase_space.three_body_umin(*masses, t), phase_space.three_body_umax(*masses, t)
+    u = umin + (umax - umin) * rng.random(n)
+    v = np.sum(masses**2) - t - u
+    c3 = 2 * rng.random(n) - 1
+    phi34 = 2 * np.pi * rng.random(n)
+    expected = dr.diff_gamma_Ni_to_Nj_ell_ell([t, u, v, c3, phi34], case)
+
+    # Ni, ell-, ell+, Nj -- the order three_body_decay returns and differential_width takes
+    momenta = phase_space.three_body_decay(
+        {"t": t, "u": u, "c3": c3, "phi34": phi34},
+        boost=_random_boost(rng, n),
+        m1=masses[0],
+        m2=masses[1],
+        m3=masses[2],
+        m4=masses[3],
+        rng=rng.random,
+    )
+    got = case.differential_width(list(momenta))
+
+    assert np.all(np.isfinite(got)), "differential_width returned nan/inf inside the physical region"
+    worst = float(np.max(np.abs(got / expected - 1.0)))
+    assert worst < CLOSED_LOOP_RTOL, f"differential_width disagrees with the generator's integrand by up to {worst:.3e}"
+
+
+# Two-body decays. For a Majorana HNL the distributions are flat, so the loop closes
+# trivially. For a Dirac HNL it does NOT, and this is recorded rather than papered over:
+# the generator and differential_width disagree about which particle `cost` belongs to.
+#   * integrands.py samples `cost` and phase_space.two_body_decay puts the DAUGHTER
+#     neutrino (k2) at that angle, with the photon/mediator back to back at -cost;
+#   * differential_width passes the cosine of the PHOTON/MEDIATOR direction, which is also
+#     what the diff_gamma_Ni_to_Nj_V docstring says cost means.
+# The two therefore differ by exactly cost -> -cost (verified to 1e-13), so one of them
+# has the forward/backward asymmetry of a polarised Dirac HNL mirrored. A helicity
+# argument for N_R -> nu_L gamma gives dGamma ~ (1 - h cos(theta_gamma)), which would make
+# differential_width right and the GENERATED Dirac angular distributions mirrored -- but
+# that is a physics call for the maintainers, and changing the generator moves every
+# seeded Dirac reference. Marked strict so that whoever settles it is told to update this.
+_DIRAC_ANGLE_CONVENTION = pytest.mark.xfail(
+    strict=True, reason="open question: the generator takes cost as the daughter-neutrino angle, differential_width as the photon/mediator angle"
+)
+
+
+@pytest.mark.parametrize("hnltype", ["majorana", pytest.param("dirac", marks=_DIRAC_ANGLE_CONVENTION)])
+@pytest.mark.parametrize("channel", ["photon", "on-shell vector"])
+@pytest.mark.parametrize("h", [-1, +1])
+def test_two_body_differential_width_matches_the_generator(hnltype, channel, h):
+    from DarkNews import Cfourvec as Cfv
+    from DarkNews import pdg, phase_space
+    from DarkNews.model import ThreePortalModel
+    from DarkNews.processes import FermionDileptonDecay, FermionSinglePhotonDecay
+
+    rng = np.random.default_rng(20261202)
+    n = N_CLOSED_LOOP
+    cost = 2 * rng.random(n) - 1  # the generator's variable
+    boost = _random_boost(rng, n)
+
+    if channel == "photon":
+        model = ThreePortalModel(m4=0.2, mu_tr_mu4=1e-6, epsilon=0.0, gD=0.0, Umu4=0.0, HNLtype=hnltype)
+        case = FermionSinglePhotonDecay(nu_parent=pdg.neutrino4, nu_daughter=pdg.nulight, TheoryModel=model, h_parent=h)
+        expected = dr.diff_gamma_Ni_to_Nj_gamma(cost=cost, vertex_ij=case.Tih, mi=case.m_parent, mj=case.m_daughter, HNLtype=hnltype, h=h)
+        parent, _, photon = phase_space.two_body_decay({"cost": cost}, boost=boost, m1=case.m_parent, m2=case.m_daughter, m3=0.0, rng=rng.random)
+        got = case.differential_width([parent, photon])
+    else:
+        model = ThreePortalModel(m4=0.42, mzprime=0.03, epsilon=1e-3, Umu4=1e-3, gD=1.0, HNLtype=hnltype)
+        case = FermionDileptonDecay(
+            nu_parent=pdg.neutrino4, nu_daughter=pdg.nulight, final_lepton1=pdg.electron, final_lepton2=pdg.positron, TheoryModel=model, h_parent=h
+        )
+        assert case.vector_on_shell and case.scalar_off_shell, "benchmark must have an on-shell vector mediator"
+        expected = dr.diff_gamma_Ni_to_Nj_V(
+            cost=cost, vertex_ij=case.Dih, mi=case.m_parent, mj=case.m_daughter, mV=case.mzprime, HNLtype=hnltype, h=h
+        ) * dr.gamma_V_to_ell_ell(vertex=case.TheoryModel.deV, mV=case.mzprime, m_ell=case.mm)
+        parent, daughter, mediator = phase_space.two_body_decay(
+            {"cost": cost}, boost=boost, m1=case.m_parent, m2=case.m_daughter, m3=case.mzprime, rng=rng.random
+        )
+        boost_mediator = {"EP_LAB": mediator.T[0], "costP_LAB": Cfv.get_cosTheta(mediator), "phiP_LAB": np.arctan2(mediator.T[2], mediator.T[1])}
+        _, lep_a, lep_b = phase_space.two_body_decay({}, boost=boost_mediator, m1=case.mzprime, m2=case.mp, m3=case.mm, rng=rng.random)
+        got = case.differential_width([parent, lep_a, lep_b, daughter])
+
+    worst = float(np.max(np.abs(got / expected - 1.0)))
+    assert worst < CLOSED_LOOP_RTOL, f"differential_width disagrees with the generator's integrand by up to {worst:.3e}"

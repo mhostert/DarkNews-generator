@@ -124,8 +124,10 @@ class UpscatteringProcess:
             self.Vhad = TheoryModel.dneutronV
             self.Shad = TheoryModel.dneutronS
         elif getattr(self.target, "is_partonic", False):
-            # DIS: only the dipole (TMM) portal is implemented; the NC/kinetic-mixing/
-            # scalar hadronic couplings are not used by the partonic dipole xsec.
+            # DIS: the dipole, Z and Z' channels each set their own parton-level
+            # couplings on a struck-quark clone of this process (see amplitudes.py), so
+            # the nucleus-level hadronic couplings are unused and zeroed here. The scalar
+            # and mass-mixing portals have no DIS channel.
             self.Chad = 0.0
             self.Vhad = 0.0
             self.Shad = 0.0
@@ -411,12 +413,23 @@ class FermionDileptonDecay:
             Plepplus_CM = Cfv.T(Plepplus_LAB, -pN_LAB / PN_LAB.T[0], np.arccos(CosThetaPNLab), PhiPNLab)
             c3 = Cfv.get_cosTheta(Plepplus_CM)
 
-            # phi34 = azimuthal angle of k4 wrt k3
+            # phi34 = azimuth of k4 about the k3 AXIS, measured from the plane containing
+            # the z axis (the HNL direction of flight) and k3. This is the angle the
+            # generator samples and the matrix element is written in:
+            # phase_space.three_body_decay builds k4 with k3 along z at (theta34, phi34)
+            # and only then rotates by (theta3, phi3). It is NOT the difference of the two
+            # azimuths about z, which is what this used to compute -- that left the
+            # returned rate off by up to a factor ~6 point by point, even with t and u
+            # right. Projecting k4 onto the unit vectors of increasing theta3 and phi3
+            # gives the correct angle; tests/test_decays.py closes the loop against the
+            # generator's own integrand.
             # Boost Nj to HNL rest frame
             Pnu_CM = Cfv.T(Pnu_LAB, -pN_LAB / PN_LAB.T[0], np.arccos(CosThetaPNLab), PhiPNLab)
-            PhiPnuCM = np.arctan2(Pnu_CM.T[2], Pnu_CM.T[1])
-            PhiPlepplusCM = np.arctan2(Plepplus_CM.T[2], Plepplus_CM.T[1])
-            phi34 = PhiPnuCM - PhiPlepplusCM
+            sin3 = np.sqrt(np.clip(1.0 - c3**2, 0.0, None))
+            phi3 = np.arctan2(Plepplus_CM.T[2], Plepplus_CM.T[1])
+            k4_along_theta3 = c3 * (Pnu_CM.T[1] * np.cos(phi3) + Pnu_CM.T[2] * np.sin(phi3)) - sin3 * Pnu_CM.T[3]
+            k4_along_phi3 = -Pnu_CM.T[1] * np.sin(phi3) + Pnu_CM.T[2] * np.cos(phi3)
+            phi34 = np.arctan2(k4_along_phi3, k4_along_theta3)
 
             m1 = self.m_parent
             m2 = self.mm
