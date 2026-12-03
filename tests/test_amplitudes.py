@@ -402,12 +402,29 @@ _PRODUCTION_PORTALS = {
     "dipole": (dict(mu_tr_mu4=1e-6, epsilon=0.0, gD=0.0, Umu4=0.0), "TMM_SQR", "Tij", None),
     "vector": (dict(epsilon=1e-3, Umu4=1e-3, gD=1.0, mzprime=1.25), "KinMix_SQR", "Vij", "Vhad"),
     "scalar": (dict(s_mu4=1e-3, theta=1e-3, mhprime=1.25, epsilon=0.0, gD=0.0, Umu4=0.0), "Scalar_SQR", "Sij", "Shad"),
+    # SM Z exchange through active-heavy mixing: c Nbar gamma^mu P_L nu Z_mu
+    "neutral current": (dict(Umu4=1e-2, epsilon=0.0, gD=0.0), "NC_SQR", "Cij", "Chad"),
 }
 
+# KNOWN BUG, recorded rather than hidden. For a MAJORANA HNL the Z-exchange amplitude NC_SQR
+# does not describe a left-handed beam: its helicity-FLIPPING piece equals the Dirac
+# helicity-CONSERVING one (exactly, for coherent scattering), so summing the two helicity
+# cases counts Z-mediated upscattering twice -- (HC + HF) is 2.000 times the Dirac value on
+# C12 coherent, and 1.7 times in the total at 2 GeV. A Majorana and a Dirac HNL are produced
+# at the same rate by a nu_L beam, and the Majorana dark-photon, dipole and scalar
+# amplitudes do agree with the Dirac ones and with explicit spinors. Dates from 2022.
+_MAJORANA_NC = pytest.mark.xfail(strict=True, reason="Majorana NC_SQR double counts Z-mediated upscattering (flipping = Dirac conserving)")
 
-@pytest.mark.parametrize("portal", list(_PRODUCTION_PORTALS))
-@pytest.mark.parametrize("hnltype", ["dirac", "majorana"])
-@pytest.mark.parametrize("helicity, h", [("conserving", -1), ("flipping", +1)])
+
+def _production_cases():
+    for portal in _PRODUCTION_PORTALS:
+        for hnltype in ("dirac", "majorana"):
+            for helicity, h in (("conserving", -1), ("flipping", +1)):
+                marks = [_MAJORANA_NC] if (portal == "neutral current" and hnltype == "majorana") else []
+                yield pytest.param(portal, hnltype, helicity, h, marks=marks, id=f"{portal}-{hnltype}-{helicity}")
+
+
+@pytest.mark.parametrize("portal, hnltype, helicity, h", list(_production_cases()))
 def test_production_amplitudes_match_explicit_spinors(portal, hnltype, helicity, h):
     """nu_L f -> N(h) f on a point-like target, per HNL helicity, from first principles.
 
@@ -444,7 +461,8 @@ def test_production_amplitudes_match_explicit_spinors(portal, hnltype, helicity,
     if had_attr is not None:
         hadron_coupling = 0.3
         setattr(proc, had_attr, hadron_coupling)
-    mediator_mass = {"dipole": 0.0, "vector": proc.mzprime, "scalar": proc.mhprime}[portal]
+    mediator_mass = {"dipole": 0.0, "vector": proc.mzprime, "scalar": proc.mhprime, "neutral current": const.MZBOSON}[portal]
+    spinor_portal = "vector" if portal == "neutral current" else portal
 
     rng = np.random.default_rng(20261202)
     worst = 0.0
@@ -456,6 +474,6 @@ def test_production_amplitudes_match_explicit_spinors(portal, hnltype, helicity,
         Q2 = rng.uniform(1.05 * (2 * E1 * (E3 - p3) - mN**2), 0.95 * (2 * E1 * (E3 + p3) - mN**2))
         u = 2 * M * M + mN**2 - s + Q2
         got = float(np.ravel(amps.upscattering_dxsec_dQ2([np.array([s]), np.array([-Q2]), np.array([u])], proc, diagrams=[diagram]))[0])
-        expected = sr.upscattering_dsigma_dQ2(portal, getattr(proc, nu_attr), hadron_coupling, mediator_mass, Enu, M, mN, Q2, h) * const.invGeV2_to_cm2
+        expected = sr.upscattering_dsigma_dQ2(spinor_portal, getattr(proc, nu_attr), hadron_coupling, mediator_mass, Enu, M, mN, Q2, h) * const.invGeV2_to_cm2
         worst = max(worst, abs(got / expected - 1.0))
     assert worst < 1e-9, f"{portal} ({hnltype}, {helicity}): DarkNews and the explicit-spinor cross section differ by up to {worst:.2e}"

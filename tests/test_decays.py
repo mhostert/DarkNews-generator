@@ -478,3 +478,48 @@ def test_three_body_known_approximations():
         ratios = _three_body_worst("x", "majorana", -1, cases=cases)
         errors.append(soft_assert(0.3 < float(np.mean(ratios)) < 0.999, f"Majorana dipole to a massive daughter is expected to be low, got {ratios}\n"))
         del const
+
+
+# ---------------------------------------------------------------------------------------
+# Internal conversion: a relation between two rates that no convention can move
+# ---------------------------------------------------------------------------------------
+@pytest.mark.parametrize("hnltype", ["dirac", "majorana"])
+@pytest.mark.parametrize("mN", [0.05, 0.150, 0.40])
+def test_dipole_internal_conversion_matches_kroll_wada(hnltype, mN):
+    """Gamma(N -> nu e+ e- via gamma*) / Gamma(N -> nu gamma) is fixed by QED alone.
+
+    The virtual photon of the dipole decay converts to a pair with the Kroll-Wada
+    probability, for a sigma^{mu nu} q_nu vertex and a massless daughter:
+
+        dGamma_ee/dq2 = Gamma_gamma * alpha/(3 pi q2) * sqrt(1 - 4 me^2/q2) (1 + 2 me^2/q2)
+                                    * (1 - q2/mN^2)^2 (1 + q2/(2 mN^2))
+
+    The dipole coupling, the Lagrangian normalisation and the Dirac/Majorana counting all
+    cancel in the ratio, so this ties the three-body rate (vegas over
+    diff_gamma_Ni_to_Nj_ell_ell) to the two-body one (gamma_Ni_to_Nj_gamma) with nothing
+    left to choose. Before the decay sector was put on one Lagrangian the ratio was 0.50
+    of this for a Dirac HNL and 0.25 for a Majorana one: the three-body vertex used half
+    the coupling, and the Majorana three-body rate was the single-chirality Dirac one.
+    """
+    from scipy.integrate import quad
+
+    from DarkNews import const, pdg
+    from DarkNews.model import ThreePortalModel
+    from DarkNews.processes import FermionDileptonDecay
+
+    me, alpha = const.m_e, const.alphaQED
+
+    def integrand(log_q2):
+        q2 = np.exp(log_q2)
+        return alpha / (3 * np.pi) * np.sqrt(1 - 4 * me**2 / q2) * (1 + 2 * me**2 / q2) * (1 - q2 / mN**2) ** 2 * (1 + q2 / (2 * mN**2))
+
+    kroll_wada = quad(integrand, np.log(4 * me**2), np.log(mN**2), limit=400, epsrel=1e-10)[0]
+
+    model = ThreePortalModel(m4=mN, mu_tr_mu4=2e-6, epsilon=0.0, gD=0.0, Umu4=0.0, HNLtype=hnltype)
+    case = FermionDileptonDecay(nu_parent=pdg.neutrino4, nu_daughter=pdg.nulight, final_lepton1=pdg.electron, final_lepton2=pdg.positron, TheoryModel=model, h_parent=-1)
+    np.random.seed(20261202)  # vegas draws from numpy's global stream here
+    three_body = float(case.total_width(NINT=10, NEVAL=20000, NINT_warmup=10, NEVAL_warmup=5000))
+    two_body = float(dr.gamma_Ni_to_Nj_gamma(case.Tih, mN, 0.0, HNLtype=hnltype))
+
+    ratio = three_body / two_body / kroll_wada
+    assert abs(ratio - 1.0) < 5e-3, f"Gamma_ee/Gamma_gamma = {three_body / two_body:.5e}, Kroll-Wada gives {kroll_wada:.5e} (ratio {ratio:.4f})"
