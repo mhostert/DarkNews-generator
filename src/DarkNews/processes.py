@@ -14,6 +14,27 @@ from . import Cfourvec as Cfv
 logger = logging.getLogger("logger." + __name__)
 
 
+def _with_extras(value, norm, integrator, return_norm, return_integrator):
+    """Optionally return the integrand normalisation and the vegas integrator next to a result.
+
+    With neither flag set this is just ``value``, so existing callers are unaffected.
+    Otherwise it is the list ``[value, norm, integrator]`` restricted to the requested
+    extras, in that order -- the convention of the ``return_norm`` / ``return_dec`` /
+    ``return_xsec`` keywords that SIREN's DarkNews interface relies on to keep an adapted
+    integrator in memory instead of going through files (``savefile_norm`` /
+    ``savefile_dec``, which remain available). ``norm`` and ``integrator`` are None when
+    no integration was needed (analytic widths, energies below threshold).
+    """
+    if not (return_norm or return_integrator):
+        return value
+    out = [value]
+    if return_norm:
+        out.append(norm)
+    if return_integrator:
+        out.append(integrator)
+    return out
+
+
 class UpscatteringProcess:
     def __init__(self, nu_projectile, nu_upscattered, nuclear_target, scattering_regime, TheoryModel, helicity, dis_pdf=None):
         """
@@ -144,7 +165,8 @@ class UpscatteringProcess:
 
         # vectorize total cross section calculator using vegas integration
         self.vectorized_total_xsec = np.vectorize(
-            self.scalar_total_xsec, excluded=["self", "diagram", "NINT", "NEVAL", "NINT_warmup", "NEVAL_warmup", "savefile_xsec", "savefile_norm"]
+            self.scalar_total_xsec,
+            excluded=["self", "diagram", "NINT", "NEVAL", "NINT_warmup", "NEVAL_warmup", "savefile_xsec", "savefile_norm", "return_xsec", "return_norm"],
         )
 
         self.calculable_diagrams = find_calculable_diagrams(TheoryModel)
@@ -159,10 +181,16 @@ class UpscatteringProcess:
         NEVAL_warmup=MC.NEVAL_warmup,
         savefile_xsec=None,
         savefile_norm=None,
+        return_xsec=False,
+        return_norm=False,
     ):
         """
         Total upscattering cross section in cm^2 at a single neutrino energy, for the
         whole nuclear target.
+
+        With return_norm and/or return_xsec the result is the list
+        [xsec, integrand normalisation (dict), vegas integrator], restricted to the
+        requested extras (both None below threshold).
 
         Like total_xsec and diff_xsec_Q2, this INCLUDES the constituent multiplicity:
         Z for "p-el", N for "n-el", 1 for "coherent" and "DIS" (whose structure function
@@ -172,7 +200,7 @@ class UpscatteringProcess:
         """
         # below threshold
         if Enu < (self.Ethreshold):
-            return 0.0
+            return _with_extras(0.0, None, None, return_norm, return_xsec)
         else:
             # DIS integrates over (x, y); the elastic regimes over Q2 alone.
             DIM = 2 if self.scattering_regime == "DIS" else 1
@@ -188,7 +216,8 @@ class UpscatteringProcess:
             )
             logger.debug("Main VEGAS run completed.")
 
-            return integrals["diff_xsec"].mean * batch_f.norm["diff_xsec"] * self.target_multiplicity
+            xsec = integrals["diff_xsec"].mean * batch_f.norm["diff_xsec"] * self.target_multiplicity
+            return _with_extras(xsec, batch_f.norm, integ, return_norm, return_xsec)
 
     def total_xsec(
         self, Enu, diagrams=["total"], NINT=MC.NINT, NEVAL=MC.NEVAL, NINT_warmup=MC.NINT_warmup, NEVAL_warmup=MC.NEVAL_warmup, seed=None, savestr=None
@@ -329,9 +358,16 @@ class FermionDileptonDecay:
         savefile_norm=None,
         savefile_dec=None,
         existing_integrator=None,
+        return_norm=False,
+        return_dec=False,
     ):
         """
-        Samples the phase space of the differential decay width in the rest frame of the HNL
+        Samples the phase space of the differential decay width in the rest frame of the HNL.
+
+        Returns (unit-hypercube samples, dict of weights). With return_norm and/or
+        return_dec it returns [that tuple, integrand normalisation (dict), vegas
+        integrator] restricted to the requested extras; the integrator can be passed back
+        as existing_integrator to draw more samples without adapting again.
         """
         if self.vector_on_shell and self.scalar_on_shell:
             logger.error("Vector and scalar simultaneously on shell is not implemented.")
@@ -356,21 +392,40 @@ class FermionDileptonDecay:
             # Save the resulting integrator to a pickle file
             existing_integrator = integ
         existing_integrator(batch_f, adapt=False, nitn=NINT_sample, neval=NEVAL_sample)
-        return MC.get_samples(existing_integrator, batch_f)
+        return _with_extras(MC.get_samples(existing_integrator, batch_f), batch_f.norm, existing_integrator, return_norm, return_dec)
 
-    def total_width(self, NINT=MC.NINT, NEVAL=MC.NEVAL, NINT_warmup=MC.NINT_warmup, NEVAL_warmup=MC.NEVAL_warmup, savefile_norm=None, savefile_dec=None):
+    def total_width(
+        self,
+        NINT=MC.NINT,
+        NEVAL=MC.NEVAL,
+        NINT_warmup=MC.NINT_warmup,
+        NEVAL_warmup=MC.NEVAL_warmup,
+        savefile_norm=None,
+        savefile_dec=None,
+        return_norm=False,
+        return_dec=False,
+    ):
+        """
+        Width of this decay channel in GeV.
+
+        Analytic when a mediator is on shell; a vegas integral of the three-body rate
+        otherwise. With return_norm and/or return_dec it returns [width, integrand
+        normalisation (dict), vegas integrator] restricted to the requested extras. The
+        integrator is the adapted four-dimensional one, which SamplePS accepts as
+        existing_integrator; both extras are None for the analytic cases.
+        """
+        norm, integ = None, None
         if self.vector_on_shell and self.scalar_on_shell:
             logger.error("Vector and scalar simultaneously on shell is not implemented.")
             raise NotImplementedError("Feature not implemented.")
         elif self.vector_on_shell and self.scalar_off_shell:
-            return dr.gamma_Ni_to_Nj_V(vertex_ij=self.Dih, mi=self.m_parent, mj=self.m_daughter, mV=self.mzprime, HNLtype=self.HNLtype)
-        # * dr.gamma_V_to_ell_ell(vertex=self.TheoryModel.deV, mV=self.mzprime, m_ell=self.mm)
+            width = dr.gamma_Ni_to_Nj_V(vertex_ij=self.Dih, mi=self.m_parent, mj=self.m_daughter, mV=self.mzprime, HNLtype=self.HNLtype)
         elif self.vector_off_shell and self.scalar_on_shell:
-            return dr.gamma_Ni_to_Nj_S(vertex_ij=self.Sih, mi=self.m_parent, mj=self.m_daughter, mS=self.mhprime, HNLtype=self.HNLtype)
-            # * dr.gamma_S_to_ell_ell(vertex=self.TheoryModel.deS, mS=self.mhprime, m_ell=self.mm)
+            width = dr.gamma_Ni_to_Nj_S(vertex_ij=self.Sih, mi=self.m_parent, mj=self.m_daughter, mS=self.mhprime, HNLtype=self.HNLtype)
         elif self.vector_off_shell and self.scalar_off_shell:
-            # We need to integraate the differential cross section
+            # We need to integrate the differential decay rate
             batch_f = integrands.HNLDecay(dim=4, dec_case=self)
+            norm = batch_f.norm
 
             integ = vg.Integrator(4 * [[0.0, 1.0]])  # unit hypercube
             if savefile_norm is not None:
@@ -380,7 +435,8 @@ class FermionDileptonDecay:
             # run the integrator
             integrals = MC.run_vegas(batch_f, integ, adapt_to_errors=True, NINT=NINT, NEVAL=NEVAL, NINT_warmup=NINT_warmup, NEVAL_warmup=NEVAL_warmup)
             logger.debug("Main VEGAS run completed for decay total width calculation.")
-            return integrals["diff_decay_rate_0"].mean * batch_f.norm["diff_decay_rate_0"]
+            width = integrals["diff_decay_rate_0"].mean * batch_f.norm["diff_decay_rate_0"]
+        return _with_extras(width, norm, integ, return_norm, return_dec)
 
     def differential_width(self, momenta):
         PN_LAB, Plepminus_LAB, Plepplus_LAB, Pnu_LAB = momenta
@@ -499,9 +555,16 @@ class FermionSinglePhotonDecay:
         savefile_norm=None,
         savefile_dec=None,
         existing_integrator=None,
+        return_norm=False,
+        return_dec=False,
     ):
         """
-        Samples the phase space of the differential decay width in the rest frame of the HNL
+        Samples the phase space of the differential decay width in the rest frame of the HNL.
+
+        Returns (unit-hypercube samples, dict of weights). With return_norm and/or
+        return_dec it returns [that tuple, integrand normalisation (dict), vegas
+        integrator] restricted to the requested extras; the integrator can be passed back
+        as existing_integrator to draw more samples without adapting again.
         """
         DIM = 1
         batch_f = integrands.HNLDecay(dim=DIM, dec_case=self)
@@ -520,10 +583,12 @@ class FermionSinglePhotonDecay:
             # Save the resulting integrator to a pickle file
             integ(batch_f, adapt=False, nitn=NINT_sample, neval=NEVAL_sample, saveall=savefile_dec)
             existing_integrator = integ
-        return MC.get_samples(existing_integrator, batch_f)
+        return _with_extras(MC.get_samples(existing_integrator, batch_f), batch_f.norm, existing_integrator, return_norm, return_dec)
 
-    def total_width(self):
-        return dr.gamma_Ni_to_Nj_gamma(vertex_ij=self.Tih, mi=self.m_parent, mj=self.m_daughter, HNLtype=self.HNLtype)
+    def total_width(self, return_norm=False, return_dec=False):
+        """Analytic width in GeV. The extras exist for symmetry with FermionDileptonDecay and are both None."""
+        width = dr.gamma_Ni_to_Nj_gamma(vertex_ij=self.Tih, mi=self.m_parent, mj=self.m_daughter, HNLtype=self.HNLtype)
+        return _with_extras(width, None, None, return_norm, return_dec)
 
     def differential_width(self, momenta):
         PN_LAB, Pgamma_LAB = momenta
