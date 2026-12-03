@@ -406,22 +406,11 @@ _PRODUCTION_PORTALS = {
     "neutral current": (dict(Umu4=1e-2, epsilon=0.0, gD=0.0), "NC_SQR", "Cij", "Chad"),
 }
 
-# KNOWN BUG, recorded rather than hidden. For a MAJORANA HNL the Z-exchange amplitude NC_SQR
-# does not describe a left-handed beam: its helicity-FLIPPING piece equals the Dirac
-# helicity-CONSERVING one (exactly, for coherent scattering), so summing the two helicity
-# cases counts Z-mediated upscattering twice -- (HC + HF) is 2.000 times the Dirac value on
-# C12 coherent, and 1.7 times in the total at 2 GeV. A Majorana and a Dirac HNL are produced
-# at the same rate by a nu_L beam, and the Majorana dark-photon, dipole and scalar
-# amplitudes do agree with the Dirac ones and with explicit spinors. Dates from 2022.
-_MAJORANA_NC = pytest.mark.xfail(strict=True, reason="Majorana NC_SQR double counts Z-mediated upscattering (flipping = Dirac conserving)")
-
-
 def _production_cases():
     for portal in _PRODUCTION_PORTALS:
         for hnltype in ("dirac", "majorana"):
             for helicity, h in (("conserving", -1), ("flipping", +1)):
-                marks = [_MAJORANA_NC] if (portal == "neutral current" and hnltype == "majorana") else []
-                yield pytest.param(portal, hnltype, helicity, h, marks=marks, id=f"{portal}-{hnltype}-{helicity}")
+                yield pytest.param(portal, hnltype, helicity, h, id=f"{portal}-{hnltype}-{helicity}")
 
 
 @pytest.mark.parametrize("portal, hnltype, helicity, h", list(_production_cases()))
@@ -477,3 +466,131 @@ def test_production_amplitudes_match_explicit_spinors(portal, hnltype, helicity,
         expected = sr.upscattering_dsigma_dQ2(spinor_portal, getattr(proc, nu_attr), hadron_coupling, mediator_mass, Enu, M, mN, Q2, h) * const.invGeV2_to_cm2
         worst = max(worst, abs(got / expected - 1.0))
     assert worst < 1e-9, f"{portal} ({hnltype}, {helicity}): DarkNews and the explicit-spinor cross section differ by up to {worst:.2e}"
+
+
+# ---------------------------------------------------------------------------------------
+# The neutral-current family: Z, Z' through kinetic mixing, Z' through mass mixing
+# ---------------------------------------------------------------------------------------
+_NC_FORM_FACTORS = dict(F1_EM=0.9, F2_EM=1.6, F1_NC=0.4, F2_NC=1.1, F3_NC=0.63)
+
+
+class _FormFactorTarget:
+    """Point-like target with constant, mutually different EM and NC form factors."""
+
+    Z = 1
+    is_nucleus, is_nucleon, is_proton, is_neutron = False, True, True, False
+
+    def __init__(self, mass):
+        self.mass = mass
+
+
+for _name, _value in _NC_FORM_FACTORS.items():
+    setattr(_FormFactorTarget, _name, (lambda value: (lambda self, Q2: value))(_value))
+
+_NC_DIAGRAM_SETS = {
+    "Z": ["NC_SQR"],
+    "Z' mass mixing": ["MassMix_SQR"],
+    "Z + Z' kinetic": ["NC_SQR", "KinMix_SQR", "KinMix_NC_inter"],
+    "Z + Z' mass": ["NC_SQR", "MassMix_SQR", "MassMix_NC_inter"],
+    "Z' kinetic + Z' mass": ["KinMix_SQR", "MassMix_SQR", "KinMix_MassMix_inter"],
+    "all three": ["NC_SQR", "KinMix_SQR", "KinMix_NC_inter", "MassMix_SQR", "MassMix_NC_inter", "KinMix_MassMix_inter"],
+}
+
+
+@pytest.mark.parametrize("diagram_set", list(_NC_DIAGRAM_SETS))
+@pytest.mark.parametrize("hnltype", ["dirac", "majorana"])
+@pytest.mark.parametrize("projectile", ["numu", "numubar"])
+@pytest.mark.parametrize("helicity, h", [("conserving", -1), ("flipping", +1)])
+def test_neutral_current_family_matches_explicit_spinors(diagram_set, hnltype, projectile, helicity, h):
+    """Z exchange, the two kinds of Z' exchange and all their interference, per helicity.
+
+    Three errors lived here, all invisible to golden values:
+
+    * for a MAJORANA HNL the five terms built on the hadronic neutral-current vertex had
+      their own expressions, in which the helicity-flipping piece equalled the Dirac
+      helicity-conserving one. Summing the two helicity cases counted Z-mediated
+      upscattering twice (2.000 x for coherent scattering). A nu_L beam produces Majorana
+      and Dirac HNLs at the same rate, so the terms are now defined once;
+    * the kinetic-mixing x mass-mixing interference carried the Z lepton coupling Cij in
+      place of a Z' coupling Vij, a constant factor Cij/Vij;
+    * the Z x mass-mixing interference mixed the EM and NC form factors.
+
+    The target carries Pauli (F2) and axial (F3) form factors, different for the EM and NC
+    currents, so every structure is exercised. For an antineutrino the cross section DarkNews
+    labels "conserving" is the one for an antiparticle of helicity +1, hence the flipped h.
+    """
+    import copy
+
+    from DarkNews import amplitudes as amps
+    from DarkNews import const
+
+    from . import spinor_reference as sr
+
+    diagrams = _NC_DIAGRAM_SETS[diagram_set]
+    anti = projectile == "numubar"
+    M, mN = 0.938, 0.25
+    model = dn.model.ThreePortalModel(m4=mN, HNLtype=hnltype, epsilon=1e-3, epsilonZ=1e-3, Umu4=1e-3, mzprime=1.25)
+    proc = copy.copy(
+        dn.UpscatteringProcess(
+            nu_projectile=getattr(dn.pdg, projectile),
+            nu_upscattered=model.neutrino4,
+            nuclear_target=dn.detector.NuclearTarget("H1"),
+            scattering_regime="p-el",
+            TheoryModel=model,
+            helicity=helicity,
+        )
+    )
+    proc.target = _FormFactorTarget(M)
+    proc.Chad, proc.Vhad, proc.Cprimehad = 0.3, 0.2, 0.15
+
+    terms = []
+    if any(d.startswith("NC") or d.endswith("NC_inter") for d in diagrams):
+        terms.append((proc.Cij, const.MZBOSON, proc.Chad, "NC"))
+    if any("KinMix" in d for d in diagrams):
+        terms.append((proc.Vij, proc.mzprime, proc.Vhad, "EM"))
+    if any("MassMix" in d for d in diagrams):
+        terms.append((proc.Vij, proc.mzprime, proc.Cprimehad, "NC"))
+
+    rng = np.random.default_rng(20261202)
+    worst = 0.0
+    for _ in range(5):
+        Enu = rng.uniform(1.0, 4.0)
+        s = M * M + 2 * M * Enu
+        E1, E3 = (s - M * M) / (2 * np.sqrt(s)), (s + mN**2 - M * M) / (2 * np.sqrt(s))
+        p3 = np.sqrt(E3**2 - mN**2)
+        Q2 = rng.uniform(1.1 * (2 * E1 * (E3 - p3) - mN**2), 0.9 * (2 * E1 * (E3 + p3) - mN**2))
+        every = amps.upscattering_dxsec_dQ2([np.array([s]), np.array([-Q2]), np.array([2 * M * M + mN**2 - s + Q2])], proc, diagrams=["all"])
+        got = sum(float(np.ravel(every[d])[0]) for d in diagrams)
+        expected = sr.upscattering_vector_sum(terms, _NC_FORM_FACTORS, Enu, M, mN, Q2, -h if anti else h, antineutrino=anti) * const.invGeV2_to_cm2
+        worst = max(worst, abs(got / expected - 1.0))
+    assert worst < 1e-9, f"{diagram_set} ({hnltype}, {projectile}, {helicity}): DarkNews / explicit spinors - 1 = {worst:.2e}"
+
+
+def test_majorana_and_dirac_hnls_are_produced_at_the_same_rate():
+    """A left-handed beam cannot tell a Majorana HNL from a Dirac one: every diagram must agree."""
+    full = dict(m4=0.200, epsilon=1e-3, epsilonZ=1e-3, Umu4=1e-3, s_mu4=1e-3, theta=1e-3, mu_tr_mu4=2e-6, mzprime=1.25, mhprime=1.25)
+    worst = {}
+    for regime in ("coherent", "p-el", "n-el"):
+        for helicity in ("conserving", "flipping"):
+            out = {}
+            for hnltype in ("dirac", "majorana"):
+                model = dn.model.ThreePortalModel(HNLtype=hnltype, **full)
+                proc = dn.UpscatteringProcess(
+                    nu_projectile=dn.pdg.numu,
+                    nu_upscattered=model.neutrino4,
+                    nuclear_target=dn.detector.NuclearTarget("C12"),
+                    scattering_regime=regime,
+                    TheoryModel=model,
+                    helicity=helicity,
+                )
+                Enu = 2.0
+                from DarkNews import phase_space
+
+                lo, hi = phase_space.upscattering_Q2min(Enu, proc.m_ups, proc.MA), phase_space.upscattering_Q2max(Enu, proc.m_ups, proc.MA)
+                out[hnltype] = proc.diff_xsec_Q2(Enu, np.geomspace(1.2 * lo, 0.8 * hi, 4), diagrams=["all"])
+            for diagram, dirac in out["dirac"].items():
+                dirac, majorana = np.asarray(dirac, float), np.asarray(out["majorana"][diagram], float)
+                scale = np.abs(out["dirac"]["total"]) + np.abs(dirac)
+                worst[diagram] = max(worst.get(diagram, 0.0), float(np.max(np.abs(majorana - dirac) / np.where(scale > 0, scale, 1.0))))
+    offenders = {k: v for k, v in worst.items() if v > 1e-9}
+    assert not offenders, f"Majorana and Dirac production differ: {offenders}"

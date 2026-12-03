@@ -164,58 +164,277 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
 
     ## Spin summed (but not averaged) matrix elements from MATHEMATICA
     # |M|^2 = | M_SM + M_kinmix + M_massmix|^2
-    if process.TheoryModel.HNLtype == "majorana":
-        # SM NC SQR
-        def Lmunu_Hmunu_NC_SQR():
-            return (
+    #
+    # The terms built on the hadronic NEUTRAL-CURRENT vertex (Z exchange, Z' exchange through
+    # mass mixing, and their interference with each other and with kinetic mixing) are
+    # defined ONCE here, for Dirac and Majorana HNLs alike. A left-handed neutrino beam
+    # produces the two at the same rate: only Nbar gamma^mu P_L nu acts on an incoming nu_L,
+    # and its conjugate cannot. These five used to have separate Majorana versions in which
+    # the helicity-FLIPPING piece equalled the Dirac helicity-CONSERVING one, so the sum over
+    # the two helicity cases counted Z-mediated upscattering twice (2.000 x for coherent
+    # scattering, 1.68 x in the total on C12 at 2 GeV). The expressions kept are the Dirac
+    # ones, which agree with explicit spinors per helicity, for neutrinos and antineutrinos,
+    # with Pauli and axial form factors (tests/test_amplitudes.py).
+    def Lmunu_Hmunu_NC_SQR():
+        return -(
+            (
                 Chad
                 * Chad
                 * Cij
                 * Cji
                 * (
-                    16 * FFNCga * FFNCgp * (mHNL * mHNL) * (-(mHNL * mHNL) + t)
-                    + (4 * (FFNCgp * FFNCgp) * (mHNL * mHNL) * t * (-(mHNL * mHNL) + t)) / (M * M)
-                    - 8 * FFNCf1 * FFNCf2 * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * (t * t))
-                    + 8 * (FFNCf1 * FFNCf1) * (2 * (M * M * M * M) - 4 * (M * M) * s + 2 * (s * s) + 2 * s * t + t * t - mHNL * mHNL * (2 * s + t))
+                    -8 * ((FFNCf1 - FFNCga) * (FFNCf1 - FFNCga) * k1k4 * k2k3 + (FFNCf1 + FFNCga) * (FFNCf1 + FFNCga) * k1k2 * k3k4) * (M * M)
+                    + 8 * (FFNCf1 - FFNCga) * (FFNCf1 + FFNCga) * k1k3 * (M * M * M * M)
                     + 8
-                    * (FFNCga * FFNCga)
-                    * (2 * (M * M * M * M) + 2 * (s * s) + 4 * (M * M) * (mHNL * mHNL - s - t) + 2 * s * t + t * t - mHNL * mHNL * (2 * s + t))
-                    - (
-                        FFNCf2
-                        * FFNCf2
-                        * (
-                            4 * (M * M * M * M) * t
-                            + 4 * (M * M) * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * t * (s + t))
-                            + t * (mHNL * mHNL * mHNL * mHNL + 4 * s * (s + t) - mHNL * mHNL * (4 * s + t))
-                        )
+                    * h
+                    * (M * M)
+                    * (
+                        FFNCga * (-2 * FFNCf1 * k1k4 * k2s + FFNCgp * k1s * (k2k3 - k3k4) + 2 * FFNCf1 * k1k2 * k4s + FFNCgp * k1k3 * (-k2s + k4s))
+                        + FFNCf1 * FFNCf1 * (k1k4 * k2s + k1k2 * k4s - k1s * (M * M))
+                        + FFNCga * FFNCga * (k1k4 * k2s + k1k2 * k4s + k1s * (M * M))
                     )
-                    / (M * M)
-                    + (
-                        16
-                        * FFNCf1
-                        * FFNCga
+                    * mHNL
+                    + 4 * FFNCgp * (2 * FFNCga * (k1k2 - k1k4) * (M * M) + FFNCgp * k1k3 * (-k2k4 + M * M)) * (mHNL * mHNL)
+                    + 4 * (FFNCgp * FFNCgp) * h * k1s * (-k2k4 + M * M) * (mHNL * mHNL * mHNL)
+                    + FFNCf2
+                    * FFNCf2
+                    * (
+                        -4 * k1k3 * (k1k2 * k1k4 + k2k3 * k3k4 + k1k3 * (M * M))
+                        + 2
                         * h
                         * (
-                            2 * (M * M * M * M) * t
-                            + t * (-(mHNL * mHNL * mHNL * mHNL) + mHNL * mHNL * (-s + t) + s * (2 * s + t))
-                            + M * M * (4 * (mHNL * mHNL * mHNL * mHNL) - 3 * (mHNL * mHNL) * t - t * (4 * s + t))
+                            -(k1k4 * k1s * k2k3)
+                            + k1k3 * k1k4 * k2s
+                            + k1k3 * k2s * k3k4
+                            + k1k3 * k2k3 * k4s
+                            + k1k2 * (2 * k1k4 * k1s - k1s * k3k4 + k1k3 * k4s)
+                            + 2 * k1k3 * k1s * (M * M)
                         )
+                        * mHNL
+                        + (4 * k1k2 * k1k4 + k1k3 * (k2k4 + 3 * (M * M))) * (mHNL * mHNL)
+                        - h * (-(k1s * k2k4) + 2 * k1k4 * k2s + 2 * k1k2 * k4s + k1s * (M * M)) * (mHNL * mHNL * mHNL)
                     )
-                    / (s * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s)))
-                    + (
-                        16
-                        * FFNCf2
+                    + 4
+                    * FFNCf2
+                    * (
+                        FFNCf1 * (M * M) * (2 * k1k3 * (comb_t) + h * (k1s * (comb_2) + k1k3 * (-k2s + k4s)) * mHNL + (k1k2 - k1k4) * (mHNL * mHNL))
+                        + 2
                         * FFNCga
+                        * (M * M)
+                        * (-(k1k3 * (k1k2 + k1k4 + k2k3 + k3k4)) + h * ((k1k2 + k1k4) * k1s + k1k3 * (k2s + k4s)) * mHNL + (k1k2 + k1k4) * (mHNL * mHNL))
+                        + FFNCgp
                         * h
+                        * mHNL
                         * (
-                            2 * (M * M * M * M) * t
-                            + t * (-(mHNL * mHNL * mHNL * mHNL) + mHNL * mHNL * (-s + t) + s * (2 * s + t))
-                            + M * M * (4 * (mHNL * mHNL * mHNL * mHNL) - 3 * (mHNL * mHNL) * t - t * (4 * s + t))
+                            k1k4 * k1s * k2k3
+                            - k1k3 * k1k4 * k2s
+                            - k1k2 * k1s * k3k4
+                            - k1k3 * k2s * k3k4
+                            + k1k2 * k1k3 * k4s
+                            + k1k3 * k2k3 * k4s
+                            + (k1k4 * k2s - k1k2 * k4s) * (mHNL * mHNL)
                         )
                     )
-                    / (s * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s)))
                 )
-            ) / (2.0 * ((MZBOSON * MZBOSON - t) * (MZBOSON * MZBOSON - t)))
+            )
+            / (M * M * ((MZBOSON * MZBOSON - t) * (MZBOSON * MZBOSON - t)))
+        )
+
+    def Lmunu_Hmunu_KinMix_NC_inter():
+        return (
+            -2
+            * Chad
+            * Cij
+            * (
+                2
+                * FFf1
+                * (M * M)
+                * (
+                    2 * FFNCf2 * k1k3 * (comb_mt)
+                    + 4 * (FFNCf1 * k1k4 * k2k3 - FFNCga * k1k4 * k2k3 + FFNCf1 * k1k2 * k3k4 + FFNCga * k1k2 * k3k4 - FFNCf1 * k1k3 * (M * M))
+                    + h
+                    * (
+                        4 * FFNCga * k1k4 * k2s
+                        + FFNCf2 * k1s * (-2 * k1k2 + 2 * k1k4 + k2k3 - k3k4)
+                        + FFNCf2 * k1k3 * (k2s - k4s)
+                        - 4 * FFNCga * k1k2 * k4s
+                        - 4 * FFNCf1 * (k1k4 * k2s + k1k2 * k4s - k1s * (M * M))
+                    )
+                    * mHNL
+                    + FFNCf2 * (-k1k2 + k1k4) * (mHNL * mHNL)
+                )
+                + FFf2
+                * (
+                    4
+                    * k1k3
+                    * (FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4) + (FFNCf2 * k1k3 + FFNCf1 * (comb_mt) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M))
+                    - 2
+                    * h
+                    * (
+                        FFNCgp * (k1k4 * (k1s * k2k3 - k1k3 * k2s) - (k1k2 * k1s + k1k3 * k2s) * k3k4 + k1k3 * (k1k2 + k2k3) * k4s)
+                        + (2 * FFNCga * (k1k2 + k1k4) * k1s + FFNCf1 * k1s * (comb_2) + FFNCf1 * k1k3 * (-k2s + k4s) + 2 * FFNCga * k1k3 * (k2s + k4s))
+                        * (M * M)
+                        + FFNCf2
+                        * (
+                            -(k1k4 * k1s * k2k3)
+                            + k1k3 * k1k4 * k2s
+                            + k1k3 * k2s * k3k4
+                            + k1k3 * k2k3 * k4s
+                            + k1k2 * (2 * k1k4 * k1s - k1s * k3k4 + k1k3 * k4s)
+                            + 2 * k1k3 * k1s * (M * M)
+                        )
+                    )
+                    * mHNL
+                    - (FFNCf2 * (4 * k1k2 * k1k4 + k1k3 * k2k4) + (3 * FFNCf2 * k1k3 + 2 * FFNCf1 * (k1k2 - k1k4) + 4 * FFNCga * (k1k2 + k1k4)) * (M * M))
+                    * (mHNL * mHNL)
+                    + h
+                    * (-2 * FFNCgp * k1k4 * k2s + 2 * FFNCgp * k1k2 * k4s + FFNCf2 * (-(k1s * k2k4) + 2 * k1k4 * k2s + 2 * k1k2 * k4s + k1s * (M * M)))
+                    * (mHNL * mHNL * mHNL)
+                )
+            )
+            * Vhad
+            * Vij
+        ) / (M * M * (MZBOSON * MZBOSON - t) * (-(mzprime * mzprime) + t))
+
+    # Z exchange x mass-mixing Z' exchange. The two amplitudes share the leptonic gamma^mu P_L and the
+    # hadronic NEUTRAL-CURRENT vertex, and differ only by coupling and propagator:
+    #     M_Z ~ (Cij Chad) / (MZ^2 - t),      M_Z'(mass mixing) ~ (Vij Cprimehad) / (mZ'^2 - t).
+    # Their interference is therefore the NC_SQR kernel with one factor of each. The expression this
+    # replaces was the kinetic-mixing interference with Sqrt(Chad Cprimehad) Vhad substituted for the
+    # couplings (so it mixed the EM and NC form factors) and did not agree with explicit spinors.
+    def Lmunu_Hmunu_MassMix_NC_inter():
+        z_exchange = Cij * Chad
+        mass_mixing = Vij * Cprimehad
+        if z_exchange == 0 or mass_mixing == 0:
+            return 0.0 * t
+        return 2 * Lmunu_Hmunu_NC_SQR() * (mass_mixing / z_exchange) * (MZBOSON * MZBOSON - t) / (mzprime * mzprime - t)
+
+    # Kinetic-mixing x mass-mixing interference: BOTH amplitudes are Z' exchanges, so the leptonic
+    # couplings are Vij Vji. This used to carry Cij (the Z coupling) in place of one of them, which
+    # made the term wrong by the constant factor Cij/Vij.
+    def Lmunu_Hmunu_KinMix_MassMix_inter():
+        return (
+            2
+            * Vji
+            * Cprimehad
+            * (
+                2
+                * FFf1
+                * (M * M)
+                * (
+                    2 * FFNCf2 * k1k3 * (comb_mt)
+                    + 4 * (FFNCf1 * k1k4 * k2k3 - FFNCga * k1k4 * k2k3 + FFNCf1 * k1k2 * k3k4 + FFNCga * k1k2 * k3k4 - FFNCf1 * k1k3 * (M * M))
+                    + h
+                    * (
+                        4 * FFNCga * k1k4 * k2s
+                        + FFNCf2 * k1s * (-2 * k1k2 + 2 * k1k4 + k2k3 - k3k4)
+                        + FFNCf2 * k1k3 * (k2s - k4s)
+                        - 4 * FFNCga * k1k2 * k4s
+                        - 4 * FFNCf1 * (k1k4 * k2s + k1k2 * k4s - k1s * (M * M))
+                    )
+                    * mHNL
+                    + FFNCf2 * (-k1k2 + k1k4) * (mHNL * mHNL)
+                )
+                + FFf2
+                * (
+                    4
+                    * k1k3
+                    * (FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4) + (FFNCf2 * k1k3 + FFNCf1 * (comb_mt) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M))
+                    - 2
+                    * h
+                    * (
+                        FFNCgp * (k1k4 * (k1s * k2k3 - k1k3 * k2s) - (k1k2 * k1s + k1k3 * k2s) * k3k4 + k1k3 * (k1k2 + k2k3) * k4s)
+                        + (2 * FFNCga * (k1k2 + k1k4) * k1s + FFNCf1 * k1s * (comb_2) + FFNCf1 * k1k3 * (-k2s + k4s) + 2 * FFNCga * k1k3 * (k2s + k4s))
+                        * (M * M)
+                        + FFNCf2
+                        * (
+                            -(k1k4 * k1s * k2k3)
+                            + k1k3 * k1k4 * k2s
+                            + k1k3 * k2s * k3k4
+                            + k1k3 * k2k3 * k4s
+                            + k1k2 * (2 * k1k4 * k1s - k1s * k3k4 + k1k3 * k4s)
+                            + 2 * k1k3 * k1s * (M * M)
+                        )
+                    )
+                    * mHNL
+                    - (FFNCf2 * (4 * k1k2 * k1k4 + k1k3 * k2k4) + (3 * FFNCf2 * k1k3 + 2 * FFNCf1 * (k1k2 - k1k4) + 4 * FFNCga * (k1k2 + k1k4)) * (M * M))
+                    * (mHNL * mHNL)
+                    + h
+                    * (-2 * FFNCgp * k1k4 * k2s + 2 * FFNCgp * k1k2 * k4s + FFNCf2 * (-(k1s * k2k4) + 2 * k1k4 * k2s + 2 * k1k2 * k4s + k1s * (M * M)))
+                    * (mHNL * mHNL * mHNL)
+                )
+            )
+            * Vhad
+            * Vij
+        ) / (M * M * ((mzprime * mzprime - t) * (mzprime * mzprime - t)))
+
+    def Lmunu_Hmunu_MassMix_SQR():
+        return -(
+            (
+                Cprimehad
+                * Cprimehad
+                * (
+                    -8 * ((FFNCf1 - FFNCga) * (FFNCf1 - FFNCga) * k1k4 * k2k3 + (FFNCf1 + FFNCga) * (FFNCf1 + FFNCga) * k1k2 * k3k4) * (M * M)
+                    + 8 * (FFNCf1 - FFNCga) * (FFNCf1 + FFNCga) * k1k3 * (M * M * M * M)
+                    + 8
+                    * h
+                    * (M * M)
+                    * (
+                        FFNCga * (-2 * FFNCf1 * k1k4 * k2s + FFNCgp * k1s * (k2k3 - k3k4) + 2 * FFNCf1 * k1k2 * k4s + FFNCgp * k1k3 * (-k2s + k4s))
+                        + FFNCf1 * FFNCf1 * (k1k4 * k2s + k1k2 * k4s - k1s * (M * M))
+                        + FFNCga * FFNCga * (k1k4 * k2s + k1k2 * k4s + k1s * (M * M))
+                    )
+                    * mHNL
+                    + 4 * FFNCgp * (2 * FFNCga * (k1k2 - k1k4) * (M * M) + FFNCgp * k1k3 * (-k2k4 + M * M)) * (mHNL * mHNL)
+                    + 4 * (FFNCgp * FFNCgp) * h * k1s * (-k2k4 + M * M) * (mHNL * mHNL * mHNL)
+                    + FFNCf2
+                    * FFNCf2
+                    * (
+                        -4 * k1k3 * (k1k2 * k1k4 + k2k3 * k3k4 + k1k3 * (M * M))
+                        + 2
+                        * h
+                        * (
+                            -(k1k4 * k1s * k2k3)
+                            + k1k3 * k1k4 * k2s
+                            + k1k3 * k2s * k3k4
+                            + k1k3 * k2k3 * k4s
+                            + k1k2 * (2 * k1k4 * k1s - k1s * k3k4 + k1k3 * k4s)
+                            + 2 * k1k3 * k1s * (M * M)
+                        )
+                        * mHNL
+                        + (4 * k1k2 * k1k4 + k1k3 * (k2k4 + 3 * (M * M))) * (mHNL * mHNL)
+                        - h * (-(k1s * k2k4) + 2 * k1k4 * k2s + 2 * k1k2 * k4s + k1s * (M * M)) * (mHNL * mHNL * mHNL)
+                    )
+                    + 4
+                    * FFNCf2
+                    * (
+                        FFNCf1 * (M * M) * (2 * k1k3 * (comb_t) + h * (k1s * (comb_2) + k1k3 * (-k2s + k4s)) * mHNL + (k1k2 - k1k4) * (mHNL * mHNL))
+                        + 2
+                        * FFNCga
+                        * (M * M)
+                        * (-(k1k3 * (k1k2 + k1k4 + k2k3 + k3k4)) + h * ((k1k2 + k1k4) * k1s + k1k3 * (k2s + k4s)) * mHNL + (k1k2 + k1k4) * (mHNL * mHNL))
+                        + FFNCgp
+                        * h
+                        * mHNL
+                        * (
+                            k1k4 * k1s * k2k3
+                            - k1k3 * k1k4 * k2s
+                            - k1k2 * k1s * k3k4
+                            - k1k3 * k2s * k3k4
+                            + k1k2 * k1k3 * k4s
+                            + k1k3 * k2k3 * k4s
+                            + (k1k4 * k2s - k1k2 * k4s) * (mHNL * mHNL)
+                        )
+                    )
+                )
+                * Vij
+                * Vji
+            )
+            / (M * M * ((mzprime * mzprime - t) * (mzprime * mzprime - t)))
+        )
+
+    if process.TheoryModel.HNLtype == "majorana":
+        # SM NC SQR
 
         # kinetic mixing term SQR
         def Lmunu_Hmunu_KinMix_SQR():
@@ -291,236 +510,12 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
             )
 
         # kinetic mixing + SM NC interference
-        def Lmunu_Hmunu_KinMix_NC_inter():
-            return (
-                Chad
-                * (
-                    4
-                    * FFf1
-                    * (M * M)
-                    * (
-                        s
-                        * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s))
-                        * (
-                            -(FFNCf2 * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * (t * t)))
-                            + 2 * FFNCf1 * (2 * (M * M * M * M) - 4 * (M * M) * s + 2 * (s * s) + 2 * s * t + t * t - mHNL * mHNL * (2 * s + t))
-                        )
-                        + 2
-                        * FFNCga
-                        * h
-                        * (
-                            2 * (M * M * M * M) * t
-                            + t * (-(mHNL * mHNL * mHNL * mHNL) + mHNL * mHNL * (-s + t) + s * (2 * s + t))
-                            + M * M * (4 * (mHNL * mHNL * mHNL * mHNL) - 3 * (mHNL * mHNL) * t - t * (4 * s + t))
-                        )
-                    )
-                    + FFf2
-                    * (
-                        8
-                        * FFNCga
-                        * h
-                        * (M * M)
-                        * (
-                            2 * (M * M * M * M) * t
-                            + t * (-(mHNL * mHNL * mHNL * mHNL) + mHNL * mHNL * (-s + t) + s * (2 * s + t))
-                            + M * M * (4 * (mHNL * mHNL * mHNL * mHNL) - 3 * (mHNL * mHNL) * t - t * (4 * s + t))
-                        )
-                        - s
-                        * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s))
-                        * (
-                            4 * FFNCf1 * (M * M) * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * (t * t))
-                            + FFNCf2
-                            * (
-                                4 * (M * M * M * M) * t
-                                + 4 * (M * M) * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * t * (s + t))
-                                + t * (mHNL * mHNL * mHNL * mHNL + 4 * s * (s + t) - mHNL * mHNL * (4 * s + t))
-                            )
-                        )
-                    )
-                )
-                * Vhad
-                * (Cji * Vij + Cij * Vji)
-            ) / (
-                M
-                * M
-                * s
-                * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s))
-                * (MZBOSON * MZBOSON - t)
-                * (-(mzprime * mzprime) + t)
-            )
 
         # mass mixing + SM NC interference
-        def Lmunu_Hmunu_MassMix_NC_inter():
-            return -(
-                (
-                    Sqrt(Chad * Cprimehad)
-                    * (
-                        4
-                        * FFf1
-                        * (M * M)
-                        * (
-                            s
-                            * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s))
-                            * (
-                                -(FFNCf2 * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * (t * t)))
-                                + 2 * FFNCf1 * (2 * (M * M * M * M) - 4 * (M * M) * s + 2 * (s * s) + 2 * s * t + t * t - mHNL * mHNL * (2 * s + t))
-                            )
-                            + 2
-                            * FFNCga
-                            * h
-                            * (
-                                2 * (M * M * M * M) * t
-                                + t * (-(mHNL * mHNL * mHNL * mHNL) + mHNL * mHNL * (-s + t) + s * (2 * s + t))
-                                + M * M * (4 * (mHNL * mHNL * mHNL * mHNL) - 3 * (mHNL * mHNL) * t - t * (4 * s + t))
-                            )
-                        )
-                        + FFf2
-                        * (
-                            8
-                            * FFNCga
-                            * h
-                            * (M * M)
-                            * (
-                                2 * (M * M * M * M) * t
-                                + t * (-(mHNL * mHNL * mHNL * mHNL) + mHNL * mHNL * (-s + t) + s * (2 * s + t))
-                                + M * M * (4 * (mHNL * mHNL * mHNL * mHNL) - 3 * (mHNL * mHNL) * t - t * (4 * s + t))
-                            )
-                            - s
-                            * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s))
-                            * (
-                                4 * FFNCf1 * (M * M) * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * (t * t))
-                                + FFNCf2
-                                * (
-                                    4 * (M * M * M * M) * t
-                                    + 4 * (M * M) * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * t * (s + t))
-                                    + t * (mHNL * mHNL * mHNL * mHNL + 4 * s * (s + t) - mHNL * mHNL * (4 * s + t))
-                                )
-                            )
-                        )
-                    )
-                    * Vhad
-                    * (Cji * Vij + Cij * Vji)
-                )
-                / (
-                    M
-                    * M
-                    * s
-                    * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s))
-                    * (MZBOSON * MZBOSON - t)
-                    * (-(mzprime * mzprime) + t)
-                )
-            )
 
         # kinetic mixing + mass mixing interference
-        def Lmunu_Hmunu_KinMix_MassMix_inter():
-            return (
-                Cprimehad
-                * (
-                    4
-                    * FFf1
-                    * (M * M)
-                    * (
-                        s
-                        * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s))
-                        * (
-                            -(FFNCf2 * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * (t * t)))
-                            + 2 * FFNCf1 * (2 * (M * M * M * M) - 4 * (M * M) * s + 2 * (s * s) + 2 * s * t + t * t - mHNL * mHNL * (2 * s + t))
-                        )
-                        + 2
-                        * FFNCga
-                        * h
-                        * (
-                            2 * (M * M * M * M) * t
-                            + t * (-(mHNL * mHNL * mHNL * mHNL) + mHNL * mHNL * (-s + t) + s * (2 * s + t))
-                            + M * M * (4 * (mHNL * mHNL * mHNL * mHNL) - 3 * (mHNL * mHNL) * t - t * (4 * s + t))
-                        )
-                    )
-                    + FFf2
-                    * (
-                        8
-                        * FFNCga
-                        * h
-                        * (M * M)
-                        * (
-                            2 * (M * M * M * M) * t
-                            + t * (-(mHNL * mHNL * mHNL * mHNL) + mHNL * mHNL * (-s + t) + s * (2 * s + t))
-                            + M * M * (4 * (mHNL * mHNL * mHNL * mHNL) - 3 * (mHNL * mHNL) * t - t * (4 * s + t))
-                        )
-                        - s
-                        * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s))
-                        * (
-                            4 * FFNCf1 * (M * M) * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * (t * t))
-                            + FFNCf2
-                            * (
-                                4 * (M * M * M * M) * t
-                                + 4 * (M * M) * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * t * (s + t))
-                                + t * (mHNL * mHNL * mHNL * mHNL + 4 * s * (s + t) - mHNL * mHNL * (4 * s + t))
-                            )
-                        )
-                    )
-                )
-                * Vhad
-                * Vij
-                * Vji
-            ) / (
-                M
-                * M
-                * s
-                * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s))
-                * ((mzprime * mzprime - t) * (mzprime * mzprime - t))
-            )
 
         # mass mixing term SQR
-        def Lmunu_Hmunu_MassMix_SQR():
-            return (
-                Cprimehad
-                * Cprimehad
-                * (
-                    16 * FFNCga * FFNCgp * (mHNL * mHNL) * (-(mHNL * mHNL) + t)
-                    + (4 * (FFNCgp * FFNCgp) * (mHNL * mHNL) * t * (-(mHNL * mHNL) + t)) / (M * M)
-                    - 8 * FFNCf1 * FFNCf2 * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * (t * t))
-                    + 8 * (FFNCf1 * FFNCf1) * (2 * (M * M * M * M) - 4 * (M * M) * s + 2 * (s * s) + 2 * s * t + t * t - mHNL * mHNL * (2 * s + t))
-                    + 8
-                    * (FFNCga * FFNCga)
-                    * (2 * (M * M * M * M) + 2 * (s * s) + 4 * (M * M) * (mHNL * mHNL - s - t) + 2 * s * t + t * t - mHNL * mHNL * (2 * s + t))
-                    - (
-                        FFNCf2
-                        * FFNCf2
-                        * (
-                            4 * (M * M * M * M) * t
-                            + 4 * (M * M) * (mHNL * mHNL * mHNL * mHNL + mHNL * mHNL * t - 2 * t * (s + t))
-                            + t * (mHNL * mHNL * mHNL * mHNL + 4 * s * (s + t) - mHNL * mHNL * (4 * s + t))
-                        )
-                    )
-                    / (M * M)
-                    + (
-                        16
-                        * FFNCf1
-                        * FFNCga
-                        * h
-                        * (
-                            2 * (M * M * M * M) * t
-                            + t * (-(mHNL * mHNL * mHNL * mHNL) + mHNL * mHNL * (-s + t) + s * (2 * s + t))
-                            + M * M * (4 * (mHNL * mHNL * mHNL * mHNL) - 3 * (mHNL * mHNL) * t - t * (4 * s + t))
-                        )
-                    )
-                    / (s * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s)))
-                    + (
-                        16
-                        * FFNCf2
-                        * FFNCga
-                        * h
-                        * (
-                            2 * (M * M * M * M) * t
-                            + t * (-(mHNL * mHNL * mHNL * mHNL) + mHNL * mHNL * (-s + t) + s * (2 * s + t))
-                            + M * M * (4 * (mHNL * mHNL * mHNL * mHNL) - 3 * (mHNL * mHNL) * t - t * (4 * s + t))
-                        )
-                    )
-                    / (s * Sqrt((M * M * M * M + (mHNL * mHNL - s) * (mHNL * mHNL - s) - 2 * (M * M) * (mHNL * mHNL + s)) / (s * s)))
-                )
-                * Vij
-                * Vji
-            ) / (2.0 * ((mzprime * mzprime - t) * (mzprime * mzprime - t)))
 
         # transition magnetic moment
         def Lmunu_Hmunu_TMM_SQR():
@@ -695,70 +690,6 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
 
     elif process.TheoryModel.HNLtype == "dirac":
         # SM NC SQR
-        def Lmunu_Hmunu_NC_SQR():
-            return -(
-                (
-                    Chad
-                    * Chad
-                    * Cij
-                    * Cji
-                    * (
-                        -8 * ((FFNCf1 - FFNCga) * (FFNCf1 - FFNCga) * k1k4 * k2k3 + (FFNCf1 + FFNCga) * (FFNCf1 + FFNCga) * k1k2 * k3k4) * (M * M)
-                        + 8 * (FFNCf1 - FFNCga) * (FFNCf1 + FFNCga) * k1k3 * (M * M * M * M)
-                        + 8
-                        * h
-                        * (M * M)
-                        * (
-                            FFNCga * (-2 * FFNCf1 * k1k4 * k2s + FFNCgp * k1s * (k2k3 - k3k4) + 2 * FFNCf1 * k1k2 * k4s + FFNCgp * k1k3 * (-k2s + k4s))
-                            + FFNCf1 * FFNCf1 * (k1k4 * k2s + k1k2 * k4s - k1s * (M * M))
-                            + FFNCga * FFNCga * (k1k4 * k2s + k1k2 * k4s + k1s * (M * M))
-                        )
-                        * mHNL
-                        + 4 * FFNCgp * (2 * FFNCga * (k1k2 - k1k4) * (M * M) + FFNCgp * k1k3 * (-k2k4 + M * M)) * (mHNL * mHNL)
-                        + 4 * (FFNCgp * FFNCgp) * h * k1s * (-k2k4 + M * M) * (mHNL * mHNL * mHNL)
-                        + FFNCf2
-                        * FFNCf2
-                        * (
-                            -4 * k1k3 * (k1k2 * k1k4 + k2k3 * k3k4 + k1k3 * (M * M))
-                            + 2
-                            * h
-                            * (
-                                -(k1k4 * k1s * k2k3)
-                                + k1k3 * k1k4 * k2s
-                                + k1k3 * k2s * k3k4
-                                + k1k3 * k2k3 * k4s
-                                + k1k2 * (2 * k1k4 * k1s - k1s * k3k4 + k1k3 * k4s)
-                                + 2 * k1k3 * k1s * (M * M)
-                            )
-                            * mHNL
-                            + (4 * k1k2 * k1k4 + k1k3 * (k2k4 + 3 * (M * M))) * (mHNL * mHNL)
-                            - h * (-(k1s * k2k4) + 2 * k1k4 * k2s + 2 * k1k2 * k4s + k1s * (M * M)) * (mHNL * mHNL * mHNL)
-                        )
-                        + 4
-                        * FFNCf2
-                        * (
-                            FFNCf1 * (M * M) * (2 * k1k3 * (comb_t) + h * (k1s * (comb_2) + k1k3 * (-k2s + k4s)) * mHNL + (k1k2 - k1k4) * (mHNL * mHNL))
-                            + 2
-                            * FFNCga
-                            * (M * M)
-                            * (-(k1k3 * (k1k2 + k1k4 + k2k3 + k3k4)) + h * ((k1k2 + k1k4) * k1s + k1k3 * (k2s + k4s)) * mHNL + (k1k2 + k1k4) * (mHNL * mHNL))
-                            + FFNCgp
-                            * h
-                            * mHNL
-                            * (
-                                k1k4 * k1s * k2k3
-                                - k1k3 * k1k4 * k2s
-                                - k1k2 * k1s * k3k4
-                                - k1k3 * k2s * k3k4
-                                + k1k2 * k1k3 * k4s
-                                + k1k3 * k2k3 * k4s
-                                + (k1k4 * k2s - k1k2 * k4s) * (mHNL * mHNL)
-                            )
-                        )
-                    )
-                )
-                / (M * M * ((MZBOSON * MZBOSON - t) * (MZBOSON * MZBOSON - t)))
-            )
 
         # kinetic mixing term SQR
         def Lmunu_Hmunu_KinMix_SQR():
@@ -796,241 +727,12 @@ def upscattering_dxsec_dQ2(x_phase_space, process, diagrams=["total"]):
             )
 
         # kinetic mixing + SM NC interference
-        def Lmunu_Hmunu_KinMix_NC_inter():
-            return (
-                -2
-                * Chad
-                * Cij
-                * (
-                    2
-                    * FFf1
-                    * (M * M)
-                    * (
-                        2 * FFNCf2 * k1k3 * (comb_mt)
-                        + 4 * (FFNCf1 * k1k4 * k2k3 - FFNCga * k1k4 * k2k3 + FFNCf1 * k1k2 * k3k4 + FFNCga * k1k2 * k3k4 - FFNCf1 * k1k3 * (M * M))
-                        + h
-                        * (
-                            4 * FFNCga * k1k4 * k2s
-                            + FFNCf2 * k1s * (-2 * k1k2 + 2 * k1k4 + k2k3 - k3k4)
-                            + FFNCf2 * k1k3 * (k2s - k4s)
-                            - 4 * FFNCga * k1k2 * k4s
-                            - 4 * FFNCf1 * (k1k4 * k2s + k1k2 * k4s - k1s * (M * M))
-                        )
-                        * mHNL
-                        + FFNCf2 * (-k1k2 + k1k4) * (mHNL * mHNL)
-                    )
-                    + FFf2
-                    * (
-                        4
-                        * k1k3
-                        * (FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4) + (FFNCf2 * k1k3 + FFNCf1 * (comb_mt) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M))
-                        - 2
-                        * h
-                        * (
-                            FFNCgp * (k1k4 * (k1s * k2k3 - k1k3 * k2s) - (k1k2 * k1s + k1k3 * k2s) * k3k4 + k1k3 * (k1k2 + k2k3) * k4s)
-                            + (2 * FFNCga * (k1k2 + k1k4) * k1s + FFNCf1 * k1s * (comb_2) + FFNCf1 * k1k3 * (-k2s + k4s) + 2 * FFNCga * k1k3 * (k2s + k4s))
-                            * (M * M)
-                            + FFNCf2
-                            * (
-                                -(k1k4 * k1s * k2k3)
-                                + k1k3 * k1k4 * k2s
-                                + k1k3 * k2s * k3k4
-                                + k1k3 * k2k3 * k4s
-                                + k1k2 * (2 * k1k4 * k1s - k1s * k3k4 + k1k3 * k4s)
-                                + 2 * k1k3 * k1s * (M * M)
-                            )
-                        )
-                        * mHNL
-                        - (FFNCf2 * (4 * k1k2 * k1k4 + k1k3 * k2k4) + (3 * FFNCf2 * k1k3 + 2 * FFNCf1 * (k1k2 - k1k4) + 4 * FFNCga * (k1k2 + k1k4)) * (M * M))
-                        * (mHNL * mHNL)
-                        + h
-                        * (-2 * FFNCgp * k1k4 * k2s + 2 * FFNCgp * k1k2 * k4s + FFNCf2 * (-(k1s * k2k4) + 2 * k1k4 * k2s + 2 * k1k2 * k4s + k1s * (M * M)))
-                        * (mHNL * mHNL * mHNL)
-                    )
-                )
-                * Vhad
-                * Vij
-            ) / (M * M * (MZBOSON * MZBOSON - t) * (-(mzprime * mzprime) + t))
 
         # mass mixing + SM NC interference
-        def Lmunu_Hmunu_MassMix_NC_inter():
-            return (
-                -2
-                * Cij
-                * Sqrt(Chad * Cprimehad)
-                * (
-                    2
-                    * FFf1
-                    * (M * M)
-                    * (
-                        2 * FFNCf2 * k1k3 * (comb_mt)
-                        + 4 * (FFNCf1 * k1k4 * k2k3 - FFNCga * k1k4 * k2k3 + FFNCf1 * k1k2 * k3k4 + FFNCga * k1k2 * k3k4 - FFNCf1 * k1k3 * (M * M))
-                        + h
-                        * (
-                            4 * FFNCga * k1k4 * k2s
-                            + FFNCf2 * k1s * (-2 * k1k2 + 2 * k1k4 + k2k3 - k3k4)
-                            + FFNCf2 * k1k3 * (k2s - k4s)
-                            - 4 * FFNCga * k1k2 * k4s
-                            - 4 * FFNCf1 * (k1k4 * k2s + k1k2 * k4s - k1s * (M * M))
-                        )
-                        * mHNL
-                        + FFNCf2 * (-k1k2 + k1k4) * (mHNL * mHNL)
-                    )
-                    + FFf2
-                    * (
-                        4
-                        * k1k3
-                        * (FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4) + (FFNCf2 * k1k3 + FFNCf1 * (comb_mt) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M))
-                        - 2
-                        * h
-                        * (
-                            FFNCgp * (k1k4 * (k1s * k2k3 - k1k3 * k2s) - (k1k2 * k1s + k1k3 * k2s) * k3k4 + k1k3 * (k1k2 + k2k3) * k4s)
-                            + (2 * FFNCga * (k1k2 + k1k4) * k1s + FFNCf1 * k1s * (comb_2) + FFNCf1 * k1k3 * (-k2s + k4s) + 2 * FFNCga * k1k3 * (k2s + k4s))
-                            * (M * M)
-                            + FFNCf2
-                            * (
-                                -(k1k4 * k1s * k2k3)
-                                + k1k3 * k1k4 * k2s
-                                + k1k3 * k2s * k3k4
-                                + k1k3 * k2k3 * k4s
-                                + k1k2 * (2 * k1k4 * k1s - k1s * k3k4 + k1k3 * k4s)
-                                + 2 * k1k3 * k1s * (M * M)
-                            )
-                        )
-                        * mHNL
-                        - (FFNCf2 * (4 * k1k2 * k1k4 + k1k3 * k2k4) + (3 * FFNCf2 * k1k3 + 2 * FFNCf1 * (k1k2 - k1k4) + 4 * FFNCga * (k1k2 + k1k4)) * (M * M))
-                        * (mHNL * mHNL)
-                        + h
-                        * (-2 * FFNCgp * k1k4 * k2s + 2 * FFNCgp * k1k2 * k4s + FFNCf2 * (-(k1s * k2k4) + 2 * k1k4 * k2s + 2 * k1k2 * k4s + k1s * (M * M)))
-                        * (mHNL * mHNL * mHNL)
-                    )
-                )
-                * Vhad
-                * Vij
-            ) / (M * M * (MZBOSON * MZBOSON - t) * (-(mzprime * mzprime) + t))
 
         # kinetic mixing + mass mixing interference
-        def Lmunu_Hmunu_KinMix_MassMix_inter():
-            return (
-                2
-                * Cij
-                * Cprimehad
-                * (
-                    2
-                    * FFf1
-                    * (M * M)
-                    * (
-                        2 * FFNCf2 * k1k3 * (comb_mt)
-                        + 4 * (FFNCf1 * k1k4 * k2k3 - FFNCga * k1k4 * k2k3 + FFNCf1 * k1k2 * k3k4 + FFNCga * k1k2 * k3k4 - FFNCf1 * k1k3 * (M * M))
-                        + h
-                        * (
-                            4 * FFNCga * k1k4 * k2s
-                            + FFNCf2 * k1s * (-2 * k1k2 + 2 * k1k4 + k2k3 - k3k4)
-                            + FFNCf2 * k1k3 * (k2s - k4s)
-                            - 4 * FFNCga * k1k2 * k4s
-                            - 4 * FFNCf1 * (k1k4 * k2s + k1k2 * k4s - k1s * (M * M))
-                        )
-                        * mHNL
-                        + FFNCf2 * (-k1k2 + k1k4) * (mHNL * mHNL)
-                    )
-                    + FFf2
-                    * (
-                        4
-                        * k1k3
-                        * (FFNCf2 * (k1k2 * k1k4 + k2k3 * k3k4) + (FFNCf2 * k1k3 + FFNCf1 * (comb_mt) + FFNCga * (k1k2 + k1k4 + k2k3 + k3k4)) * (M * M))
-                        - 2
-                        * h
-                        * (
-                            FFNCgp * (k1k4 * (k1s * k2k3 - k1k3 * k2s) - (k1k2 * k1s + k1k3 * k2s) * k3k4 + k1k3 * (k1k2 + k2k3) * k4s)
-                            + (2 * FFNCga * (k1k2 + k1k4) * k1s + FFNCf1 * k1s * (comb_2) + FFNCf1 * k1k3 * (-k2s + k4s) + 2 * FFNCga * k1k3 * (k2s + k4s))
-                            * (M * M)
-                            + FFNCf2
-                            * (
-                                -(k1k4 * k1s * k2k3)
-                                + k1k3 * k1k4 * k2s
-                                + k1k3 * k2s * k3k4
-                                + k1k3 * k2k3 * k4s
-                                + k1k2 * (2 * k1k4 * k1s - k1s * k3k4 + k1k3 * k4s)
-                                + 2 * k1k3 * k1s * (M * M)
-                            )
-                        )
-                        * mHNL
-                        - (FFNCf2 * (4 * k1k2 * k1k4 + k1k3 * k2k4) + (3 * FFNCf2 * k1k3 + 2 * FFNCf1 * (k1k2 - k1k4) + 4 * FFNCga * (k1k2 + k1k4)) * (M * M))
-                        * (mHNL * mHNL)
-                        + h
-                        * (-2 * FFNCgp * k1k4 * k2s + 2 * FFNCgp * k1k2 * k4s + FFNCf2 * (-(k1s * k2k4) + 2 * k1k4 * k2s + 2 * k1k2 * k4s + k1s * (M * M)))
-                        * (mHNL * mHNL * mHNL)
-                    )
-                )
-                * Vhad
-                * Vij
-            ) / (M * M * ((mzprime * mzprime - t) * (mzprime * mzprime - t)))
 
         # mass mixing term SQR
-        def Lmunu_Hmunu_MassMix_SQR():
-            return -(
-                (
-                    Cprimehad
-                    * Cprimehad
-                    * (
-                        -8 * ((FFNCf1 - FFNCga) * (FFNCf1 - FFNCga) * k1k4 * k2k3 + (FFNCf1 + FFNCga) * (FFNCf1 + FFNCga) * k1k2 * k3k4) * (M * M)
-                        + 8 * (FFNCf1 - FFNCga) * (FFNCf1 + FFNCga) * k1k3 * (M * M * M * M)
-                        + 8
-                        * h
-                        * (M * M)
-                        * (
-                            FFNCga * (-2 * FFNCf1 * k1k4 * k2s + FFNCgp * k1s * (k2k3 - k3k4) + 2 * FFNCf1 * k1k2 * k4s + FFNCgp * k1k3 * (-k2s + k4s))
-                            + FFNCf1 * FFNCf1 * (k1k4 * k2s + k1k2 * k4s - k1s * (M * M))
-                            + FFNCga * FFNCga * (k1k4 * k2s + k1k2 * k4s + k1s * (M * M))
-                        )
-                        * mHNL
-                        + 4 * FFNCgp * (2 * FFNCga * (k1k2 - k1k4) * (M * M) + FFNCgp * k1k3 * (-k2k4 + M * M)) * (mHNL * mHNL)
-                        + 4 * (FFNCgp * FFNCgp) * h * k1s * (-k2k4 + M * M) * (mHNL * mHNL * mHNL)
-                        + FFNCf2
-                        * FFNCf2
-                        * (
-                            -4 * k1k3 * (k1k2 * k1k4 + k2k3 * k3k4 + k1k3 * (M * M))
-                            + 2
-                            * h
-                            * (
-                                -(k1k4 * k1s * k2k3)
-                                + k1k3 * k1k4 * k2s
-                                + k1k3 * k2s * k3k4
-                                + k1k3 * k2k3 * k4s
-                                + k1k2 * (2 * k1k4 * k1s - k1s * k3k4 + k1k3 * k4s)
-                                + 2 * k1k3 * k1s * (M * M)
-                            )
-                            * mHNL
-                            + (4 * k1k2 * k1k4 + k1k3 * (k2k4 + 3 * (M * M))) * (mHNL * mHNL)
-                            - h * (-(k1s * k2k4) + 2 * k1k4 * k2s + 2 * k1k2 * k4s + k1s * (M * M)) * (mHNL * mHNL * mHNL)
-                        )
-                        + 4
-                        * FFNCf2
-                        * (
-                            FFNCf1 * (M * M) * (2 * k1k3 * (comb_t) + h * (k1s * (comb_2) + k1k3 * (-k2s + k4s)) * mHNL + (k1k2 - k1k4) * (mHNL * mHNL))
-                            + 2
-                            * FFNCga
-                            * (M * M)
-                            * (-(k1k3 * (k1k2 + k1k4 + k2k3 + k3k4)) + h * ((k1k2 + k1k4) * k1s + k1k3 * (k2s + k4s)) * mHNL + (k1k2 + k1k4) * (mHNL * mHNL))
-                            + FFNCgp
-                            * h
-                            * mHNL
-                            * (
-                                k1k4 * k1s * k2k3
-                                - k1k3 * k1k4 * k2s
-                                - k1k2 * k1s * k3k4
-                                - k1k3 * k2s * k3k4
-                                + k1k2 * k1k3 * k4s
-                                + k1k3 * k2k3 * k4s
-                                + (k1k4 * k2s - k1k2 * k4s) * (mHNL * mHNL)
-                            )
-                        )
-                    )
-                    * Vij
-                    * Vji
-                )
-                / (M * M * ((mzprime * mzprime - t) * (mzprime * mzprime - t)))
-            )
 
         # transition magnetic moment
         def Lmunu_Hmunu_TMM_SQR():

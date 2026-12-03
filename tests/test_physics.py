@@ -107,20 +107,26 @@ def test_MB_other_final_states(gen_other_final_states):
         assertions.append(soft_assert(("P_decay_photon" in df_TMM_photon.columns), "Could not find photon in the decay products!"))
 
 
+# Re-minted again on 2026-12-02 after the Majorana neutral-current fix in the scattering
+# amplitudes. This fixture is a Majorana model with Z, Z' and mass-mixing couplings all on,
+# so unlike the decay corrections this one changes the RATE: Z-mediated upscattering of a
+# Majorana HNL was counted twice. At high statistics a mixing-only Majorana benchmark goes
+# to 0.503 of its old rate (and now equals the Dirac one), and the heavy-Z' Majorana
+# benchmark to 0.711; the light-Z' and dipole benchmarks do not move.
 def test_MB_generic_model(gen_most_generic_model):
     df_light, df_heavy, df_photon = gen_most_generic_model
 
     with assert_all() as assertions:
         # check seeded generation
-        expect = 25570154.745263256
+        expect = 25570259.74017079
         assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 233294.31759941118
+        expect = 216002.01278311346
         assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy most-generic model has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 220829.23539835803
+        expect = 216537.44125496777
         assertions.append(soft_compare(df_photon.w_event_rate.sum(), expect, "seeded heavy most-generic model has changed!", tol=RATE_TOL))
 
 

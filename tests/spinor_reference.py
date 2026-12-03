@@ -319,4 +319,49 @@ def upscattering_dsigma_dQ2(portal, coupling, hadron_coupling, mediator_mass, En
     return 0.5 * total / (16 * np.pi * (s - M * M) ** 2)
 
 
+def v_helicity(p, m, h):
+    """Antiparticle spinor of helicity h: the charge conjugate of u_helicity."""
+    return 1j * GAM[2] @ u_helicity(p, m, h).conj()
+
+
+def upscattering_vector_sum(terms, form_factors, Enu, M, mN, Q2, h, antineutrino=False):
+    """dsigma/dQ2 in GeV^-4 for a coherent SUM of vector exchanges, with nucleon form factors.
+
+    terms: list of (lepton coupling, mediator mass, hadron coupling, "EM" or "NC"), each an
+    amplitude  c [Nbar gamma^mu P_L nu] (-1/(q^2 - m^2)) g [fbar Gamma_mu f]  with
+        Gamma_EM = gamma_mu F1_EM + i sigma_{mu nu} q^nu F2_EM / 2M
+        Gamma_NC = gamma_mu F1_NC + i sigma_{mu nu} q^nu F2_NC / 2M - gamma_mu gamma5 F3_NC.
+    form_factors: dict with F1_EM, F2_EM, F1_NC, F2_NC, F3_NC (constants).
+    h is the helicity of the produced N (or Nbar, for an antineutrino) in the CM frame.
+    """
+    s = M * M + 2 * M * Enu
+    rs = np.sqrt(s)
+    E1, E3 = (s - M * M) / (2 * rs), (s + mN**2 - M * M) / (2 * rs)
+    p3 = np.sqrt(E3**2 - mN**2)
+    c = (-Q2 - mN**2 + 2 * E1 * E3) / (2 * E1 * p3)
+    k1, k2 = np.array([E1, 0, 0, E1]), np.array([rs - E1, 0, 0, -E1])
+    k3 = np.array([E3, p3 * np.sqrt(1 - c * c), 0, p3 * c])
+    k4 = k1 + k2 - k3
+    q = k1 - k3
+    q2 = mdot(q, q)
+    ql = lower(q)
+    if antineutrino:
+        vnu = sum(v(k1, 0.0, a) for a in (1, -1))  # P_R below keeps the physical (right-handed) state
+        JN = [(bar(vnu) @ PR) @ g @ v_helicity(k3, mN, h) for g in GAM]
+    else:
+        JN = [bar(u_helicity(k3, mN, h)) @ g @ (PL @ u(k1, 0.0, -1)) for g in GAM]
+    S = [sum(SIGMA[m][n] * ql[n] for n in range(4)) for m in range(4)]
+    ff = form_factors
+    total = 0.0
+    for s2 in (1, -1):
+        for s4 in (1, -1):
+            ub4, u2 = bar(u(k4, M, s4)), u(k2, M, s2)
+            H = {
+                "EM": [ub4 @ (ff["F1_EM"] * GAM[m] + 1j * ff["F2_EM"] * S[m] / (2 * M)) @ u2 for m in range(4)],
+                "NC": [ub4 @ (ff["F1_NC"] * GAM[m] + 1j * ff["F2_NC"] * S[m] / (2 * M) - ff["F3_NC"] * GAM[m] @ G5) @ u2 for m in range(4)],
+            }
+            total += abs(sum(-cl * gh * contract(JN, H[kind]) / (q2 - mass**2) for cl, mass, gh, kind in terms)) ** 2
+    return 0.5 * total / (16 * np.pi * (s - M * M) ** 2)
+
+
 self_check()
