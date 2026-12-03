@@ -40,10 +40,14 @@ jobs:
         with:
           path: ${{ steps.pdfdir.outputs.dir }}
           key: parton-CT18NNLO-${{ runner.os }}
+      # `update` fetches the index of available sets (install fails without it on a fresh
+      # runner) and `-y` skips a confirmation prompt that would wait on stdin.
       - name: Download the PDF set
         if: steps.pdfcache.outputs.cache-hit != 'true'
         continue-on-error: true
-        run: python -m parton install CT18NNLO
+        run: |
+          python -m parton update
+          python -m parton install -y CT18NNLO
       - name: Test generator and physics output
         run: tox
       - name: Upload coverage to Codecov

@@ -56,7 +56,8 @@ Repository = "https://github.com/mhostert/DarkNews-generator"
 parquet = ["pyarrow>=18.0.0"]
 pyhepmc = ["pyhepmc>=2.16.1"]
 # Deep-inelastic scattering regime: pure-Python PDF evaluation (reads LHAPDF grids;
-# no C++/LHAPDF dependency). PDF sets are installed with `python -m parton install`.
+# no C++/LHAPDF dependency). PDF sets are installed with
+# `python -m parton update && python -m parton install -y <name>`, or DarkNews.pdf.install_set().
 dis = ["parton>=0.2.2"]
 testing = [
     "pytest>=6.0",
@@ -65,7 +66,7 @@ testing = [
     "pyarrow>=18.0.0",
     "pyhepmc>=2.16.1",
     # PDF backend for the DIS tests; the tests that need an actual PDF set still skip
-    # unless one is installed (python -m parton install CT18NNLO).
+    # unless one is installed (DarkNews.pdf.install_set("CT18NNLO")).
     "parton>=0.2.2",
 ]
 dev = [

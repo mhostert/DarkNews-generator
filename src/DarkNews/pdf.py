@@ -22,6 +22,7 @@ Quark flavor convention follows the PDG/LHAPDF parton id:
 """
 
 import logging
+import os
 import subprocess
 import sys
 from abc import ABC, abstractmethod
@@ -96,7 +97,8 @@ class PartonPDFSet(PDFSet):
     files with no C++/LHAPDF or TensorFlow dependency. Install it and a set with::
 
         pip install "DarkNews[dis]"        # or: pip install parton
-        python -m parton install CT18NNLO  # download a grid set once
+        python -m parton update               # fetch the index of available sets (once)
+        python -m parton install -y CT18NNLO  # download a grid set (once)
 
     Example:
         >>> pdf = PartonPDFSet("CT18NNLO")
@@ -109,7 +111,8 @@ class PartonPDFSet(PDFSet):
             raise ImportError(
                 "PartonPDFSet requires the 'parton' package. Install it with "
                 '`pip install "DarkNews[dis]"` (or `pip install parton`) and a PDF set '
-                "with `python -m parton install <name>`."
+                "with `python -m parton update && python -m parton install -y <name>` "
+                "(or DarkNews.pdf.install_set(<name>))."
             ) from exc
         self.name = name
         self._pdf = parton.mkPDF(name, member, pdfdir=pdfdir)
@@ -168,7 +171,7 @@ def _mkPDF_cached(name, member, backend, pdfdir):
         + "\n".join(failures)
         + "\n\nInstall a pure-Python backend and the set with:\n"
         + '    pip install "DarkNews[dis]"\n'
-        + f"    python -m parton install {name}\n"
+        + f"    python -m parton update && python -m parton install -y {name}\n"
         + "or use LHAPDF (https://lhapdf.hepforge.org/) if you prefer the compiled backend. "
         + "DarkNews does not bundle PDF sets."
     )
@@ -211,14 +214,21 @@ def install_set(name, pdfdir=None):
     Raises:
         RuntimeError: if the download fails (stderr from the installer is included).
     """
-    cmd = [sys.executable, "-m", "parton"]
+    base = [sys.executable, "-m", "parton"]
     if pdfdir is not None:
-        cmd += ["--pdfdir", str(pdfdir)]
-    cmd += ["install", name]
-    logger.info("Installing PDF set %r: %s", name, " ".join(cmd))
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    if proc.returncode != 0:
-        raise RuntimeError(f"Failed to install PDF set {name!r} (exit {proc.returncode}).\nstdout: {proc.stdout}\nstderr: {proc.stderr}")
+        # keep the index next to the sets, so a custom directory is self-contained;
+        # parton does not create the directory itself
+        os.makedirs(pdfdir, exist_ok=True)
+        base += ["--pdfdir", str(pdfdir), "--listdir", str(pdfdir)]
+    # Two steps, both needed on a machine that has never used parton: `update` fetches the
+    # index of available sets (without it `install` dies on a missing pdfsets.index), and
+    # `install -y` skips a confirmation prompt that would otherwise wait on stdin.
+    for step in (["update"], ["install", "-y", name]):
+        cmd = base + step
+        logger.info("Installing PDF set %r: %s", name, " ".join(cmd))
+        proc = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        if proc.returncode != 0:
+            raise RuntimeError(f"Failed to install PDF set {name!r}: `{' '.join(step)}` exited {proc.returncode}.\nstdout: {proc.stdout}\nstderr: {proc.stderr}")
     # A freshly installed set invalidates earlier "not found" outcomes.
     _mkPDF_cached.cache_clear()
 

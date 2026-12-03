@@ -146,6 +146,38 @@ def test_em_structure_function_scales_with_nucleon_count():
         errors.append(soft_assert(np.allclose(f_8_8, 8 * (f_1_0 + f_0_1)), "structure function must be linear in Z and N"))
 
 
+def test_install_set_works_on_a_fresh_machine(monkeypatch, tmp_path):
+    """install_set must fetch the index first and must not wait on a prompt.
+
+    Checked without downloading anything: on a machine that has never used parton,
+    `parton install` alone fails on a missing pdfsets.index, and without -y it blocks on a
+    confirmation read from stdin. Both were found by running the CI download step by hand.
+    """
+    import subprocess
+
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(dnpdf.subprocess, "run", fake_run)
+    dnpdf.install_set("CT18NNLO", pdfdir=tmp_path)
+
+    steps = [cmd[cmd.index("parton") + 1 :] for cmd, _ in calls]
+    assert [s[-1] for s in steps] == ["update", "CT18NNLO"], f"expected an index update and then the install, got {steps}"
+    assert steps[1][-3:] == ["install", "-y", "CT18NNLO"], "the install step must pass -y"
+    assert all("--listdir" in s and str(tmp_path) in s for s in steps), "a custom directory must hold its own index"
+    assert all(kwargs.get("stdin") is subprocess.DEVNULL for _, kwargs in calls), "the installer must never read from stdin"
+
+    def failing_run(cmd, **kwargs):
+        return subprocess.CompletedProcess(cmd, 1, "", "no network")
+
+    monkeypatch.setattr(dnpdf.subprocess, "run", failing_run)
+    with pytest.raises(RuntimeError, match="no network"):
+        dnpdf.install_set("CT18NNLO", pdfdir=tmp_path)
+
+
 def test_mkPDF_is_cached():
     """Repeated loads return the same object (grid files are re-read otherwise)."""
     pdf = _real_pdf()
