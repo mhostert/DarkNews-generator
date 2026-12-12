@@ -109,20 +109,19 @@ testpaths = ["tests"]
 build = "cp311-* cp312-* cp313-*"
 skip = ["*-musllinux_i686", "*_i686"]
 build-frontend = "build"
-# Smoke-test each built wheel: install it and run the suite. The optional-output
-# deps are included so the parquet/hepmc write+read paths are actually exercised
-# against the built wheel; without them those formats are skipped rather than
-# tested. Full-coverage testing (multiple Python versions) lives in tests.yml (tox).
-test-requires = ["pytest", "pyarrow>=18.0.0", "pyhepmc>=2.16.1"]
+# Smoke-test each built wheel on every platform: install it, load the compiled
+# extension, evaluate one cross section, and generate a small event sample (a few
+# seconds). The full suite is not run here. It runs in tests.yml on every push, and
+# under Rosetta it took 8 minutes per Intel macOS wheel, plus a source build of pyhepmc.
+test-command = "python {project}/tests/smoke_wheel.py"
 
 [tool.cibuildwheel.macos]
 # Build both macOS architectures on the Apple Silicon runner: arm64 natively and
 # x86_64 by cross-compilation. This keeps Intel Mac users on binary wheels without
 # depending on the macos-13 Intel runner, whose queue stalls indefinitely.
-# Caveat: cibuildwheel cannot run the test suite against a cross-compiled wheel,
-# so the x86_64 wheels are built but not tested here (arm64 still is).
+# The x86_64 wheels are smoke-tested under Rosetta. Installing them compiles gvar (a
+# vegas dependency) from source, since gvar ships no Intel macOS wheel.
 archs = ["x86_64", "arm64"]
-test-command = "pytest {project}/tests -o addopts=''"
 
 [tool.ruff]
 line-length = 160
