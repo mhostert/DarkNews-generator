@@ -407,27 +407,51 @@ class ThreePortalModel(HNLModel):
         self.s2chi = (1.0 - self.cosof2chi) / 2.0
         self.c2chi = 1 - self.s2chi
 
-        # entry_22 = self.c2chi - const.s2w * self.s2chi - (self.mzprime / const.m_Z) ** 2
-        # self.tanof2beta = const.sw * self.sinof2chi / (entry_22)
+        # Z-Z' mixing angle beta from kinetic mixing (chi) and mass mixing (epsilonZ).
+        #
+        # After the kinetic term is made canonical (B -> B - tan(chi) X, X -> X/cos(chi)), the
+        # (Z0, X) mass matrix, in units of mZ^2, is
+        #
+        #     M11 = 1
+        #     M12 = sw*tan(chi) + epsilonZ/cos(chi)
+        #     M22 = sw^2*tan(chi)^2 + (mzprime/mZ)^2/cos(chi)^2 + 2*epsilonZ*sw*tan(chi)/cos(chi)
+        #
+        # with epsilonZ = deltaM^2/mZ^2 the coefficient of the Z X mass term. The rotation
+        # Z = cbeta*Z0 + sbeta*X, Z' = -sbeta*Z0 + cbeta*X diagonalizes it for
+        #
+        #     tan(2 beta) = 2*M12/(M11 - M22) = _entry_11/_entry_22 ,
+        #
+        # which is Eq. (7) of Babu, Kolda, and March-Russell, hep-ph/9710441. Here mzprime and
+        # mZ are the Lagrangian mass parameters. We also use them as the propagator masses,
+        # which holds up to O(beta^2) shifts.
+        self._entry_11 = const.sw * self.sinof2chi + 2 * self.epsilonZ * math.cos(self.chi)
+        self._entry_22 = self.c2chi - const.s2w * self.s2chi - (self.mzprime / const.m_Z) ** 2 - 2 * self.epsilonZ * const.sw * math.sin(self.chi)
+        self.tanof2beta = self._entry_11 / self._entry_22 if self._entry_22 != 0 else np.inf
 
-        # Mass mixing and kinetic mixing
-        self._entry_11 = const.sw * self.sinof2chi + 2 * self.epsilonZ * np.sqrt(self.c2chi)
-        self._entry_22 = self.c2chi - const.s2w * self.s2chi - (self.mzprime / const.m_Z) ** 2 - 2 * self.epsilonZ * const.sw * np.sqrt(self.s2chi)
-        self.tanof2beta = self._entry_11 / self._entry_22
-
-        # self.beta = const.sw * self.chi
-        self.sinof2beta = self._entry_11 / np.sqrt(self._entry_22**2 + self._entry_11**2)
-        self.cosof2beta = self._entry_22 / np.sqrt(self._entry_22**2 + self._entry_11**2)
-
-        # #####################
-        if self.tanof2beta != 0:
-            self.tbeta = self.sinof2beta / (1 + self.cosof2beta)
-            self.cbeta = math.sqrt((1 + self.cosof2beta) / 2.0)  # FIX ME -- works only for |beta| < pi/2
-            self.sbeta = math.sqrt(1 - self.cbeta**2)  # FIX ME -- works only for |beta| < pi/2
+        # Branch: beta = arctan(tan(2 beta))/2, in [-pi/4, pi/4], so that beta -> 0 when the
+        # mixing vanishes for mzprime below AND above mZ (the Sign(1 - delta^2) of Eq. (2.7)
+        # in Curtin, Essig, Gori, and Shelton, arXiv:1412.0018). The other branch, with
+        # 2*beta in (pi/2, pi) for mzprime > mZ, swaps the labels of the two eigenstates and
+        # sends the Z couplings to the SM fermions to zero (GitHub issue #40).
+        _norm = np.hypot(self._entry_11, self._entry_22)
+        if _norm > 0:
+            _branch = 1.0 if self._entry_22 >= 0 else -1.0
+            self.sinof2beta = _branch * self._entry_11 / _norm
+            self.cosof2beta = abs(self._entry_22) / _norm
         else:
-            self.tbeta = 0.0
-            self.cbeta = 1.0
-            self.sbeta = 0.0
+            self.sinof2beta = 0.0
+            self.cosof2beta = 1.0
+
+        self.cbeta = math.sqrt((1 + self.cosof2beta) / 2.0)  # >= 1/sqrt(2)
+        self.sbeta = self.sinof2beta / (2 * self.cbeta)  # carries the sign of beta
+        self.tbeta = self.sbeta / self.cbeta
+
+        if abs(self.sbeta) > 0.1:
+            logger.warning(
+                f"Large Z-Z' mixing: sin(beta) = {self.sbeta:.3g} for mzprime = {self.mzprime} GeV. "
+                "The Z and Z' masses are shifted from mZ and mzprime at O(beta^2), which DarkNews neglects, "
+                "and the Z couplings to SM fermions depart from their SM values at O(beta)."
+            )
 
         # some abbreviations
         self._weak_vertex = const.gweak / const.cw / 2.0
