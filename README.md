@@ -20,6 +20,7 @@ DarkNews is an event generator for new physics processes at accelerator neutrino
   - [Specify parameters via a file](#specify-parameters-via-a-file)
   - [The experiments](#the-experiments)
   - [Generated events dataframe](#generated-events-dataframe)
+- [AI usage](#ai-usage)
 
 ---
 
@@ -487,3 +488,12 @@ The main point of contact with vegas is through the ```vegas.Integrator``` class
 It is possible to set a seed for numpy's random number with the ```--seed``` argument, which accepts integer values. This integer seed is then passed to ```numpy.random.default_rng()```, which will then be used by ```vegas``` as its random number generator. By default, vegas uses numpy's random number generator ``numpy.random.random()```, which is based on the Mersenne Twister pseudo-random number generator method.
 
 The reproducibility of the generator output (i.e., same vegas samples) is only guaranteed for the same parameters and number of integrand evaluations, which effectively means that the user has to specify the same scope, model parameters, as well as the same number of neval, nint, neval_warmup and nint_warmup.
+
+## AI usage
+
+Parts of this repository were written with the help of an AI assistant (Claude).
+
+The main physics modules, amplitudes, phase space, and decay rates were derived independently as described in the accompanying paper.
+The AI assistant was responsible for most of the package structure and import logic, writing the test suite and the continuous-integration setup, the vast majority of the docstrings, parts of this README, the explanatory text in the notebooks, lots of debugging, and a fair amount of the analysis and plotting code.
+
+If you find something wrong, please open an issue or contact us directly.
