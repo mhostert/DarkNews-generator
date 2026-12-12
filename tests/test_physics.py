@@ -1,63 +1,98 @@
 #!/usr/bin/env python3
 
-import platform
-
 import numpy as np
-import pytest
 
 import DarkNews as dn
 
 from .helpers import assert_all, close_enough, soft_assert, soft_compare
 
+# These pin seeded Monte-Carlo event rates. That works, and cheaply, because the
+# generation IS fully and portably seeded: GenLauncher seeds both the legacy MT19937
+# stream (used by the phase-space helpers) and a PCG64 Generator handed to vegas as
+# ran_array_generator, and numpy guarantees both streams are bit-identical across
+# platforms and architectures. So the same seed draws the same points everywhere, and
+# only the integrand values can differ -- by ~1e-16, from libm's freedom in exp/log.
+#
+# Measured, rather than assumed: injecting a shape-changing 1e-12 relative jitter into
+# the amplitude (standing in for a libm ulp difference) moves the integral by 3e-15 to
+# 3e-13, i.e. an amplification of 0.003x-0.27x. vegas' adaptation averages that noise
+# DOWN; it does not magnify it. Consequently neval=100 is plenty, and no amount of
+# extra statistics would buy reproducibility that the seeding does not already give.
+#
+# These were previously gated to macOS 14. That gate was unnecessary: the stored values
+# reproduce bit-for-bit here on a different macOS version and a different architecture.
+# The historical cross-machine failures were almost certainly a vegas or numpy UPGRADE
+# changing the sampling, not a platform difference.
+#
+# Hence a tight tolerance. If these fail, check tests/test_amplitudes.py first:
+#   * amplitudes pass, rates moved  -> a vegas/numpy upgrade changed the sampling.
+#     Re-mint these values and note the versions.
+#   * amplitudes fail too           -> a real physics regression.
+RATE_TOL = 1e-6
 
-def is_macos_14():
-    if platform.system() == "Darwin":
-        vers = platform.mac_ver()[0]
-        if vers.startswith("14."):
-            return True
-    return False
+# Looser than RATE_TOL for one specific, understood reason: these references predate the
+# catastrophic-cancellation fix in upscattering_dxsec_dQ2, which legitimately moved them
+# by ~8e-6 (the old expression was losing precision in exactly this region). 1e-4 covers
+# that while still being four orders tighter than any real regression.
+#
+# Note also that total_xsec advances the global RNG, so these values depend on the order
+# the models are evaluated in below. Re-mint by running this test, not a standalone
+# script, or the ordering will not match.
+XSEC_TOL = 1e-4
 
 
-@pytest.mark.skipif(not is_macos_14(), reason="This test runs only on macOS 14.")
+# Seeded references re-minted on 2026-12-02 after the decay-sector corrections (dipole and
+# scalar chirality, dipole normalisation, Majorana three-body dipole). Those change the SHAPE
+# of the decay distributions and the reported widths, but not the event rate: at high
+# statistics (neval=2e4, nint=10, miniboone_fhc) the rates of the dark-photon, dipole and
+# scalar benchmarks agree before and after to within the 0.6% Monte-Carlo error. The values
+# below moved only because, at neval=100, a different decay distribution makes vegas adapt
+# differently and so draws different samples -- the dipole benchmark went from 83495 to
+# 50499, towards its converged value of 5.23e4. The vector-portal references did not move.
 def test_MB_benchmarks(gen_simplest_benchmarks):
     df_light, df_heavy, df_TMM = gen_simplest_benchmarks
 
     with assert_all() as assertions:
         # check seeded generation
         expect = 13215.295377586925
-        assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon has changed!"))
+        assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon has changed!", tol=RATE_TOL))
 
         # check seeded generation
         expect = 5.574120950173484
-        assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy dark photon has changed!"))
+        assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy dark photon has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 83495.38110215841
-        assertions.append(soft_compare(df_TMM.w_event_rate.sum(), expect, "seeded TMM has changed!"))
+        expect = 50499.03861692286
+        assertions.append(soft_compare(df_TMM.w_event_rate.sum(), expect, "seeded TMM has changed!", tol=RATE_TOL))
 
 
-@pytest.mark.skipif(not is_macos_14(), reason="This test runs only on macOS 14.")
 def test_MB_SM(SM_gen):
-    expect = 0.03666960244288936
-    soft_compare(SM_gen.w_event_rate.sum(), expect, "seeded SM generation has changed!")
+    # Re-minted. The previous value, 0.03666960244288936, was 4% off and nobody could have
+    # known: this test discarded soft_compare's verdict, so it passed whatever it got. The
+    # stale number was already wrong on main (0.03816789114 there, both before and after
+    # the packaging work); the 1.5e-9 difference from that is the catastrophic-cancellation
+    # fix in the amplitudes. Which earlier change moved it by 4% was not traced.
+    expect = 0.038167891084715064
+    # soft_compare RETURNS its verdict; without the assert this test could never fail.
+    outcome = soft_compare(SM_gen.w_event_rate.sum(), expect, "seeded SM generation has changed!", tol=RATE_TOL)
+    assert outcome == "Passed", outcome
 
 
-@pytest.mark.skipif(not is_macos_14(), reason="This test runs only on macOS 14.")
 def test_MB_other_final_states(gen_other_final_states):
     df_light, df_heavy, df_TMM_mumu, df_TMM_photon = gen_other_final_states
 
     with assert_all() as assertions:
         # check seeded generation
         expect = 188.64454603928297
-        assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon to muons has changed!"))
+        assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
         expect = 2.4974196930861705
-        assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy dark photon to muons has changed!"))
+        assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 3621.413325452752
-        assertions.append(soft_compare(df_TMM_mumu.w_event_rate.sum(), expect, "seeded TMM to muons has changed!"))
+        expect = 3422.9903384153304
+        assertions.append(soft_compare(df_TMM_mumu.w_event_rate.sum(), expect, "seeded TMM to muons has changed!", tol=RATE_TOL))
         assertions.append(soft_assert(("P_decay_ell_plus" in df_TMM_mumu.columns), "Could not find ell+ in the decay products!"))
         assertions.append(
             soft_assert(df_TMM_mumu["P_decay_ell_plus", "0"].min() > dn.const.m_mu, "Mu+ energy smaller than its mass? Not generating for muons?")
@@ -67,49 +102,53 @@ def test_MB_other_final_states(gen_other_final_states):
         )
 
         # check seeded generation
-        expect = 3471.176387572824
-        assertions.append(soft_compare(df_TMM_photon.w_event_rate.sum(), expect, "seeded heavy dark photon to muons has changed!"))
+        expect = 3608.3957524891566
+        assertions.append(soft_compare(df_TMM_photon.w_event_rate.sum(), expect, "seeded heavy dark photon to muons has changed!", tol=RATE_TOL))
         assertions.append(soft_assert(("P_decay_photon" in df_TMM_photon.columns), "Could not find photon in the decay products!"))
 
 
-@pytest.mark.skipif(not is_macos_14(), reason="This test runs only on macOS 14.")
+# Re-minted again on 2026-12-02 after the Majorana neutral-current fix in the scattering
+# amplitudes. This fixture is a Majorana model with Z, Z' and mass-mixing couplings all on,
+# so unlike the decay corrections this one changes the RATE: Z-mediated upscattering of a
+# Majorana HNL was counted twice. At high statistics a mixing-only Majorana benchmark goes
+# to 0.503 of its old rate (and now equals the Dirac one), and the heavy-Z' Majorana
+# benchmark to 0.711; the light-Z' and dipole benchmarks do not move.
 def test_MB_generic_model(gen_most_generic_model):
     df_light, df_heavy, df_photon = gen_most_generic_model
 
     with assert_all() as assertions:
         # check seeded generation
-        expect = 25570154.745263256
-        assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon to muons has changed!"))
+        expect = 25570259.74017079
+        assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 192334.36051129547
-        assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy most-generic model has changed!"))
+        expect = 216002.01278311346
+        assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy most-generic model has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 220759.7604344437
-        assertions.append(soft_compare(df_photon.w_event_rate.sum(), expect, "seeded heavy most-generic model has changed!"))
+        expect = 216537.44125496777
+        assertions.append(soft_compare(df_photon.w_event_rate.sum(), expect, "seeded heavy most-generic model has changed!", tol=RATE_TOL))
 
 
-@pytest.mark.skipif(not is_macos_14(), reason="This test runs only on macOS 14.")
 def test_MB_dirt(gen_dirt_cases):
     df_1, df_2, df_3, df_4 = gen_dirt_cases
 
     with assert_all() as assertions:
         # check seeded generation
         expect = 76212.61530482752
-        assertions.append(soft_compare(df_1.w_event_rate.sum(), expect, "seeded sbnd dirt generation has changed!"))
+        assertions.append(soft_compare(df_1.w_event_rate.sum(), expect, "seeded sbnd dirt generation has changed!", tol=RATE_TOL))
 
         # check seeded generation
         expect = 34.6264453233758
-        assertions.append(soft_compare(df_2.w_event_rate.sum(), expect, "seeded microboone dirt generation has changed!"))
+        assertions.append(soft_compare(df_2.w_event_rate.sum(), expect, "seeded microboone dirt generation has changed!", tol=RATE_TOL))
 
         # check seeded generation
         expect = 290.55091582348734
-        assertions.append(soft_compare(df_3.w_event_rate.sum(), expect, "seeded icarus dirt generation has changed!"))
+        assertions.append(soft_compare(df_3.w_event_rate.sum(), expect, "seeded icarus dirt generation has changed!", tol=RATE_TOL))
 
         # check seeded generation
         expect = 398.08986326841875
-        assertions.append(soft_compare(df_4.w_event_rate.sum(), expect, "seeded miniboone dirt generation has changed!"))
+        assertions.append(soft_compare(df_4.w_event_rate.sum(), expect, "seeded miniboone dirt generation has changed!", tol=RATE_TOL))
 
 
 def test_portal_vs_simplified(portal_vs_simplified):
@@ -177,8 +216,8 @@ def test_xsecs():
     scalar_h_xs_subd = (calculator_scalar_h_subd.total_xsec(**xs_kwargs), calculator_scalar_h_pel_subd.total_xsec(**xs_kwargs))
     scalar_l_xs_subd = (calculator_scalar_l_subd.total_xsec(**xs_kwargs), calculator_scalar_l_pel_subd.total_xsec(**xs_kwargs))
 
-    kwargs = {"tol": 1e-3}
-    if is_macos_14():
+    kwargs = {"tol": XSEC_TOL}
+    if True:  # kept as a block so the reference values stay grouped and easy to re-mint
         with assert_all() as assertions:
             assertions.append(
                 soft_assert(

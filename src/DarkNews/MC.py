@@ -51,6 +51,8 @@ class MC_events:
             "scattering_regime": "coherent",
             "decay_product": ["e+e-"],
             "helicity": "conserving",
+            # PDF set for the DIS regime; unused by the elastic regimes.
+            "dis_pdf": None,
         }
 
         self.enforce_prompt = enforce_prompt
@@ -107,6 +109,7 @@ class MC_events:
             scattering_regime=self.scope["scattering_regime"],
             helicity=self.helicity,
             TheoryModel=bsm_model,
+            dis_pdf=self.scope["dis_pdf"],
         )
 
         if self.decays_to_dilepton:
@@ -189,6 +192,13 @@ class MC_events:
         else:
             logger.error("ERROR! Could not determine decay process.")
             raise ValueError("Could not determine decay process.")
+
+        if self.scope["scattering_regime"] == "DIS":
+            # DIS samples two hadronic variables (x, y) where the elastic regimes
+            # sample Q2 alone.
+            DIM += 1
+            logger.info("DIS regime: sampling Bjorken x and inelasticity y.")
+
         integrand_type = integrands.UpscatteringHNLDecay
 
         #########################################################################

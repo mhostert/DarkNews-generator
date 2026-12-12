@@ -20,6 +20,7 @@ DarkNews is an event generator for new physics processes at accelerator neutrino
   - [Specify parameters via a file](#specify-parameters-via-a-file)
   - [The experiments](#the-experiments)
   - [Generated events dataframe](#generated-events-dataframe)
+- [AI usage](#ai-usage)
 
 ---
 
@@ -63,7 +64,7 @@ DarkNews[pyhepmc]
 
 ## Installation
 
-DarkNews is available on PyPI so from your python3.9+ (virtual environment or otherwise), run
+DarkNews is available on PyPI so from your python3.11+ (virtual environment or otherwise), run
 
 ```sh
 python3 -m pip install DarkNews
@@ -487,3 +488,22 @@ The main point of contact with vegas is through the ```vegas.Integrator``` class
 It is possible to set a seed for numpy's random number with the ```--seed``` argument, which accepts integer values. This integer seed is then passed to ```numpy.random.default_rng()```, which will then be used by ```vegas``` as its random number generator. By default, vegas uses numpy's random number generator ``numpy.random.random()```, which is based on the Mersenne Twister pseudo-random number generator method.
 
 The reproducibility of the generator output (i.e., same vegas samples) is only guaranteed for the same parameters and number of integrand evaluations, which effectively means that the user has to specify the same scope, model parameters, as well as the same number of neval, nint, neval_warmup and nint_warmup.
+
+## AI usage
+
+Parts of this repository were written with the help of an AI assistant (Claude).
+
+The main physics modules, amplitudes, phase space, and decay rates were derived independently as described in the accompanying paper.
+
+The AI assistant was responsible for modernizing the package structure, versioning, and installation, as well as a fair amount of debugging.
+
+## To-do
+
+* Three-body decay interference: dipole–vector is set to zero, and W–scalar uses the old scalar chirality.
+* Majorana dipole decay to a massive daughter: 25% low.
+* Vector propagator: the q_μq_ν/M² term is dropped, about 1% for axial couplings with muons.
+* High-energy round-off: the subdominant helicity is noise above about 500 GeV.
+* Helicity frame: production uses the center-of-mass frame and decays use the lab flight direction.
+* On-shell mediator decays: generated isotropically, ignoring polarization.
+* Not checked: the lepton-number-violating W term, the scalar-interference scattering terms, and the 4% shift in the seeded SM rate.
+* PR #39: its guard for on-shell flags when the mediator coupling is zero is not ported.
