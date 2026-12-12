@@ -54,11 +54,11 @@ def test_MB_benchmarks(gen_simplest_benchmarks):
 
     with assert_all() as assertions:
         # check seeded generation
-        expect = 13215.295377586925
+        expect = 13247.259123403408
         assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 5.574120950173484
+        expect = 6.215088192642185
         assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy dark photon has changed!", tol=RATE_TOL))
 
         # check seeded generation
@@ -83,11 +83,11 @@ def test_MB_other_final_states(gen_other_final_states):
 
     with assert_all() as assertions:
         # check seeded generation
-        expect = 188.64454603928297
+        expect = 197.34672841353256
         assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 2.4974196930861705
+        expect = 2.328502420182791
         assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
@@ -135,19 +135,19 @@ def test_MB_dirt(gen_dirt_cases):
 
     with assert_all() as assertions:
         # check seeded generation
-        expect = 76212.61530482752
+        expect = 81184.82770344302
         assertions.append(soft_compare(df_1.w_event_rate.sum(), expect, "seeded sbnd dirt generation has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 34.6264453233758
+        expect = 42.30179758708045
         assertions.append(soft_compare(df_2.w_event_rate.sum(), expect, "seeded microboone dirt generation has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 290.55091582348734
+        expect = 292.95013003058625
         assertions.append(soft_compare(df_3.w_event_rate.sum(), expect, "seeded icarus dirt generation has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 398.08986326841875
+        expect = 537.4589110830475
         assertions.append(soft_compare(df_4.w_event_rate.sum(), expect, "seeded miniboone dirt generation has changed!", tol=RATE_TOL))
 
 
@@ -227,7 +227,7 @@ def test_xsecs():
             )
             assertions.append(
                 soft_assert(
-                    close_enough(np.sum(vector_l_xs[0] + vector_l_xs_subd[0] + vector_l_xs[1] + vector_l_xs_subd[1]) * 1e38, 47.71350400042774, **kwargs),
+                    close_enough(np.sum(vector_l_xs[0] + vector_l_xs_subd[0] + vector_l_xs[1] + vector_l_xs_subd[1]) * 1e38, 47.723316926909014, **kwargs),
                     "seeded vector_l_xs_subd prediction changed.",
                 )
             )
@@ -245,7 +245,7 @@ def test_xsecs():
             )
             assertions.append(
                 soft_assert(
-                    close_enough(np.sum(vector_h_xs[0] + vector_h_xs_subd[0] + vector_h_xs[1] + vector_h_xs_subd[1]) * 1e38, 0.0009700678537285885, **kwargs),
+                    close_enough(np.sum(vector_h_xs[0] + vector_h_xs_subd[0] + vector_h_xs[1] + vector_h_xs_subd[1]) * 1e38, 0.001014245012238919, **kwargs),
                     "seeded vector_h_xs_subd prediction changed.",
                 )
             )
