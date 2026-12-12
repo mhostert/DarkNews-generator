@@ -757,11 +757,16 @@ def test_tmm_amplitude_unchanged_at_moderate_energy():
     """The pre-cancelled TMM_SQR must agree with the original where the original worked.
 
     The rewrite is an algebraic identity, so at energies well below the cancellation
-    it has to reproduce the previously-published numbers exactly. These reference
-    values were produced by the original expression.
+    it has to reproduce the previously-published numbers exactly.
+
+    The process keeps the default epsilon and Umu4, so this helicity-conserving rate also
+    contains Z and Z' exchange and their interference. The references were 5.4899e-42,
+    3.2690e-42, and 3.2463e-42 with the original expression. They were re-minted when the
+    sign of the Z' vector coupling to quarks was corrected, which changes the Z-Z'
+    interference and nothing in the dipole term.
     """
     proc = _build_regime_process("coherent", pdf=None)
-    reference = {1.0: 5.4899e-42, 10.0: 3.2690e-42, 1e3: 3.2463e-42}
+    reference = {1.0: 6.1560e-42, 10.0: 3.9401e-42, 1e3: 3.9175e-42}
 
     with assert_all() as errors:
         for Enu, expected in reference.items():

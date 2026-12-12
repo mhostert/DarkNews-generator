@@ -64,5 +64,49 @@ def test_light_zprime_couples_to_electric_charge():
     assert model.sbeta == pytest.approx(const.sw * model.chi, rel=1e-3)
     assert abs(model.deA / model.deV) < 1e-6
     assert abs(model.deV) == pytest.approx(const.eQED * 1e-3, rel=0.03)
-    assert abs(model.duV / model.deV) == pytest.approx(2 / 3, rel=1e-3)
-    assert abs(model.ddV / model.deV) == pytest.approx(1 / 3, rel=1e-3)
+    # coupling proportional to the electric charge, sign included
+    assert model.duV / model.deV == pytest.approx(-2 / 3, rel=1e-3)
+    assert model.ddV / model.deV == pytest.approx(1 / 3, rel=1e-3)
+    assert model.dprotonV / model.deV == pytest.approx(-1, rel=1e-3)
+    assert abs(model.dneutronV / model.deV) < 1e-6
+
+
+def _curtin_couplings(alpha, eta, t3, charge):
+    """(gV, gA) of the Z and Z_D from Eqs. (2.9) and (2.10) of arXiv:1412.0018.
+
+    The equations hold per chirality: the left-handed field has (t3, Y = Q - t3) and the
+    right-handed one (0, Y = Q). We return them as fbar gamma^mu (gV - gA gamma5) f.
+    """
+    sw, cw, g = const.sw, const.cw, const.gweak
+    out = {}
+    for boson, (c_sm, c_y) in {"Z": (np.cos(alpha), np.sin(alpha)), "ZD": (-np.sin(alpha), np.cos(alpha))}.items():
+
+        def chiral(t, hypercharge, c_sm=c_sm, c_y=c_y):
+            return g / cw * (c_sm * (t * cw**2 - hypercharge * sw**2) + eta * c_y * sw * hypercharge)
+
+        g_left, g_right = chiral(t3, charge - t3), chiral(0.0, charge)
+        out[boson] = ((g_left + g_right) / 2, (g_left - g_right) / 2)
+    return out
+
+
+@pytest.mark.parametrize("epsilon", [1e-3, -1e-2])
+@pytest.mark.parametrize("mzprime", [0.03, 1.25, 50.0, 300.0])
+def test_fermion_couplings_match_curtin_et_al(mzprime, epsilon):
+    """All Z couplings equal Eq. (2.9), and all Z' couplings equal Eq. (2.10) times ONE sign.
+
+    The sign of the Z' field is a convention, but it must be the same for every fermion and
+    for the vector and axial couplings. The quark vector couplings duV and ddV used to carry
+    the opposite sign to deV, duA, and ddA.
+    """
+    model = ThreePortalModel(mzprime=mzprime, epsilon=epsilon, m4=0.1)
+    # their mass matrix has the opposite off-diagonal sign to ours, so alpha = -beta
+    alpha, eta = -np.arcsin(model.sbeta), np.tan(model.chi)
+    fermions = {"e": (-0.5, -1.0), "u": (0.5, 2 / 3), "d": (-0.5, -1 / 3)}
+    zprime_ratios = []
+    for name, (t3, charge) in fermions.items():
+        ref = _curtin_couplings(alpha, eta, t3, charge)
+        assert getattr(model, f"c{name}V") == pytest.approx(ref["Z"][0], rel=1e-9), name
+        assert getattr(model, f"c{name}A") == pytest.approx(ref["Z"][1], rel=1e-9), name
+        zprime_ratios += [getattr(model, f"d{name}V") / ref["ZD"][0], getattr(model, f"d{name}A") / ref["ZD"][1]]
+    assert zprime_ratios == pytest.approx([zprime_ratios[0]] * 6, rel=1e-6)
+    assert abs(zprime_ratios[0]) == pytest.approx(1.0, rel=1e-6)

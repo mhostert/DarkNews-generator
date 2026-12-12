@@ -474,13 +474,22 @@ class ThreePortalModel(HNLModel):
         self.cdV = self._weak_vertex * (self.cbeta * (-0.5 + 2 * const.s2w / 3.0) + 1.0 / 6.0 * self.sbeta * const.sw * self.tanchi)
         self.cdA = self._weak_vertex * (-(self.cbeta + self.sbeta * const.sw * self.tanchi) / 2.0)
 
+        # Z' couplings to SM fermions, in the convention  fbar gamma^mu (gV - gA gamma5) f Z'_mu.
+        # Every fermion follows from the same expression (Eq. (2.10) of arXiv:1412.0018 and
+        # Eq. (19) of hep-ph/9710441, up to the overall sign of the Z' field):
+        #
+        #     gV = (g/2cw) * [ (cbeta*sw*tanchi - sbeta)*T3 - 2*Q*(cbeta*sw*tanchi - sbeta*sw^2) ]
+        #     gA = (g/2cw) * (cbeta*sw*tanchi - sbeta)*T3
+        #
+        # A light, kinetically-mixed Z' then couples to -e*epsilon*Q: +e*epsilon for the
+        # electron, -e*epsilon for the proton, and 0 for the neutron.
         self.deV = self._weak_vertex * (3.0 / 2.0 * self.cbeta * const.sw * self.tanchi - self.sbeta * (-0.5 + 2 * const.s2w))
         self.deA = self._weak_vertex * ((self.sbeta - self.cbeta * const.sw * self.tanchi) / 2.0)
 
-        self.duV = -self._weak_vertex * (-5.0 / 6.0 * self.cbeta * const.sw * self.tanchi - self.sbeta * (0.5 - 4.0 / 3.0 * const.s2w))
+        self.duV = self._weak_vertex * (-5.0 / 6.0 * self.cbeta * const.sw * self.tanchi - self.sbeta * (0.5 - 4.0 / 3.0 * const.s2w))
         self.duA = self._weak_vertex * ((-self.sbeta + self.cbeta * const.sw * self.tanchi) / 2.0)
 
-        self.ddV = -self._weak_vertex * (-self.sbeta * (-0.5 + 2 / 3.0 * const.s2w) + 1.0 / 6.0 * self.cbeta * const.sw * self.tanchi)
+        self.ddV = self._weak_vertex * (1.0 / 6.0 * self.cbeta * const.sw * self.tanchi - self.sbeta * (-0.5 + 2 / 3.0 * const.s2w))
         self.ddA = self._weak_vertex * ((self.sbeta - self.cbeta * const.sw * self.tanchi) / 2.0)
 
         self.dprotonV = 2 * self.duV + self.ddV
