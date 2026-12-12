@@ -494,6 +494,16 @@ The reproducibility of the generator output (i.e., same vegas samples) is only g
 Parts of this repository were written with the help of an AI assistant (Claude).
 
 The main physics modules, amplitudes, phase space, and decay rates were derived independently as described in the accompanying paper.
-The AI assistant was responsible for most of the package structure and import logic, writing the test suite and the continuous-integration setup, the vast majority of the docstrings, parts of this README, the explanatory text in the notebooks, lots of debugging, and a fair amount of the analysis and plotting code.
 
-If you find something wrong, please open an issue or contact us directly.
+The AI assistant was responsible for modernizing the package structure, versioning, and installation, as well as a fair amount of debugging.
+
+## To-do
+
+* Three-body decay interference: dipole–vector is set to zero, and W–scalar uses the old scalar chirality.
+* Majorana dipole decay to a massive daughter: 25% low.
+* Vector propagator: the q_μq_ν/M² term is dropped, about 1% for axial couplings with muons.
+* High-energy round-off: the subdominant helicity is noise above about 500 GeV.
+* Helicity frame: production uses the center-of-mass frame and decays use the lab flight direction.
+* On-shell mediator decays: generated isotropically, ignoring polarization.
+* Not checked: the lepton-number-violating W term, the scalar-interference scattering terms, and the 4% shift in the seeded SM rate.
+* PR #39: its guard for on-shell flags when the mediator coupling is zero is not ported.
