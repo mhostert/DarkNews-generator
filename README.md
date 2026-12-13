@@ -26,15 +26,15 @@ DarkNews is an event generator for new physics processes at accelerator neutrino
 
 ## Introduction
 
-DarkNews uses Vegas to generate weighted Monte Carlo samples of scattering and decay processes. Differential observables are implemented using analytical expressions with arbitrary interaction vertices, which are then specified at run-time based on the available models and the user's parameter choices. Processes involving heavy neutrinos N are calculated including contributions from the Standard Model Z and W bosons, as well as from a kinetically-mixed dark photon (Z'), a dark scalar (h'), and neutrino-N transition magnetic moments. The matrix elements are derived in the Mathematica notebooks of the [`mathematica`](mathematica) folder and are summed at the amplitude level, so all interference terms are included. DarkNews also computes the partial decay widths of heavy neutrinos for models with up to 3 heavy neutrinos.
+DarkNews uses Vegas to generate weighted Monte Carlo samples of scattering and decay processes. Differential observables are implemented using analytical expressions with arbitrary interaction vertices, which are then specified at run-time based on the available models and the user's parameter choices. Processes involving Majorana or Dirac heavy neutrinos N are calculated including contributions from the Standard Model Z and W bosons, as well as from a kinetically-mixed or mass-mixed dark photon/vector (Z'), a dark scalar (h'), and neutrino-N transition magnetic moments. The matrix elements are derived in the Mathematica notebooks of the [`mathematica`](mathematica) folder and are summed at the amplitude level, so all interference terms are included. DarkNews also computes the partial decay widths of heavy neutrinos for models with up to 3 heavy neutrinos.
 
 Experiments as well as models are implemented on a case-by-case basis. The necessary ingredients to simulate upscattering or decay-in-flight rates are the active-neutrino flux, detector material, and geometry.
 
-The full information of the event genration is saved to a pandas dataframes, but the user may also choose to print events to numpy ndarrays, as well as to HEPevt-formatted text files.
+The full information of the event generation is saved to a pandas dataframes, but the user may also choose to print events to numpy ndarrays, as well as to HEPevt-formatted text files.
 
 Changes between versions, including corrections that change numerical results, are listed in [CHANGELOG.md](CHANGELOG.md).
 
-If you experience any problems or bugs, either open a new issue or contact <mhostert@pitp.ca>.
+If you encounter any issues or bugs, either open a new issue or contact <matheus-hostert@uiowa.edu>.
 
 ## Dependencies
 
@@ -509,11 +509,15 @@ Parts of this repository were written with the help of an AI assistant (Claude).
 
 The physics of versions up to 1.0 (amplitudes, phase space, and decay rates) was derived independently, as described in the accompanying paper.
 
-In version 1.1, the matrix elements were re-derived with the AI assistant in the notebooks of the [`mathematica`](mathematica) folder and ported to the code. The results are checked against version 1.0, against explicit spinor calculations, and against textbook formulas in the test suite. The differences with respect to version 1.0 are listed in [CHANGELOG.md](CHANGELOG.md).
+In version 1.1, the matrix elements were re-derived and repackaged with Claude in the notebooks located in [`mathematica`](mathematica) folder. The results are checked against version 1.0, with explicit spinor calculations, and against textbook formulas in the tests. The differences with respect to version 1.0 are discussed in [CHANGELOG.md](CHANGELOG.md) and include minor corrections, including a new minus sign in the Z-Z' interference term in scattering, and the addition of dipole-vector and W-scalar intereference terms.
+Claude also found a bug in the mass-mixed Z' scenario related to the range of `beta`.
+These are irrelevant for most applications of DarkNews thus far.
 
-The AI assistant was also responsible for modernizing the package structure, versioning, and installation, as well as a fair amount of debugging.
+Claude was used to modernize the package structure, versioning, deployment, and installation, as well as used for a fair amount of minor debugging.
 
 ## To-do
+
+[NOTES.md](NOTES.md) discuss future improvements and preliminary tests of possible new features. Some known limitations and ideas include:
 
 * Standard Model limit: `m4 = 0`, CEvNS, and neutrino-electron scattering (issue #26).
 * Electron antineutrinos on electrons: the s-channel W diagram is not implemented.
@@ -521,5 +525,5 @@ The AI assistant was also responsible for modernizing the package structure, ver
 * HEPevt and HepMC output: the HNL and the daughter neutrino produced by antineutrinos are not labeled as antiparticles.
 * Helicity frame: production uses the center-of-mass frame and decays use the lab flight direction.
 * On-shell mediator decays: generated isotropically, ignoring polarization.
-* Not checked against an independent calculation: the lepton-number-violating W term in Majorana decays, and the 4% shift in the seeded SM rate.
+* The 4% shift in the seeded SM rate before version 1.0 was not traced.
 * PR #39: its guard for on-shell flags when the mediator coupling is zero is not ported.

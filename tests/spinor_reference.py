@@ -225,6 +225,35 @@ def amp_charged_current(g, MW):
     return amp
 
 
+def majorana_charged_current_rates(g, MW, masses, k2, k3, k4, h):
+    """The two W diagrams of a Majorana N -> l-(k2) l+(k3) nu(k4) with a massless daughter, for unit mixing.
+
+    Lepton-number conserving: N -> l- W+*, W+* -> l+ nu. Violating: N -> l+ W-*, W-* -> l- nubar, where the
+    N enters as its own antiparticle, with the spinor psi^c = C psibar^T. The two reach opposite helicities
+    of the daughter and do not interfere. Returns the two rates in the normalization of three_body_rate.
+    """
+    m1, m2, m3, m4 = masses
+    charge_conjugate = lambda w: (1j * GAM[2] @ GAM[0]) @ (w.conj() @ G0)  # noqa: E731
+    k1 = np.array([m1, 0, 0, 0.0])
+    u1 = u(k1, m1, h)
+    v1bar = bar(charge_conjugate(u1))
+    conserving = violating = 0.0
+    for s2 in (1, -1):
+        ub2 = bar(u(k2, m2, s2))
+        for s3 in (1, -1):
+            v3 = v(k3, m3, s3)
+            for s4 in (1, -1):
+                u4 = u(k4, m4, s4)
+                q = k3 + k4
+                amp = contract([ub2 @ gm @ PL @ u1 for gm in GAM], [bar(u4) @ gm @ PL @ v3 for gm in GAM]) / (mdot(q, q) - MW**2)
+                conserving += abs(g * g / 2 * amp) ** 2
+                q = k2 + k4
+                amp = contract([v1bar @ gm @ PL @ v3 for gm in GAM], [ub2 @ gm @ PL @ charge_conjugate(u4) for gm in GAM]) / (mdot(q, q) - MW**2)
+                violating += abs(g * g / 2 * amp) ** 2
+    norm = 1 / (2 * m1) * 2 * np.pi / (32 * m1**2 * (2 * np.pi) ** 5)
+    return conserving * norm, violating * norm
+
+
 def three_body_rate(amps, masses, k2, k3, k4, h):
     """dGamma / (dm23^2 dm24^2 dcos(theta_3) dphi_34), the quantity diff_gamma_Ni_to_Nj_ell_ell returns."""
     m1, m2, m3, m4 = masses

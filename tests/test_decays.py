@@ -566,6 +566,42 @@ def test_majorana_decay_is_cp_symmetric():
         assert abs(a / b - 1) < SPINOR_RTOL
 
 
+def test_majorana_w_exchange_matches_explicit_spinors():
+    """Both W diagrams of a Majorana HNL: the lepton-number-conserving one and the violating one.
+
+    Each is compared with explicit spinors. They reach opposite helicities of the daughter, so their
+    rates add. The violating diagram does interfere with the right-handed part of the Majorana Z vertex,
+    and CP fixes that sign: rate(h; l-, l+) = rate(-h; l+, l-) holds for the sign in the code and fails
+    by O(1) for the opposite one.
+    """
+    from DarkNews import const
+
+    from . import spinor_reference as sr
+
+    mixing, cZ = 0.37, 0.21
+    cases = {h: _three_body_case("majorana", h, "mumu", 0.400, dict(Cv=-0.04, Ca=-0.5)) for h in (+1, -1)}
+    masses = (0.400, cases[1].mm, cases[1].mp, 0.0)
+
+    def rate(h, k_minus, k_plus, k4, c=0.0, lnc=0.0, lnv=0.0):
+        cases[h].daughter_states = [dict(c=c, d=0.0, s=0.0, t=0.0, cc_lnc=lnc, cc_lnv=lnv)]
+        return float(np.ravel(dr.diff_gamma_Ni_to_Nj_ell_ell(sr.three_body_variables(masses, k_minus, k_plus, k4), cases[h]))[0])
+
+    rng = np.random.default_rng(20261214)
+    for _ in range(8):
+        k2, k3, k4 = sr.three_body_point(masses, rng)
+        for h in (+1, -1):
+            conserving, violating = sr.majorana_charged_current_rates(const.gweak, const.MW, masses, k2, k3, k4, h)
+            assert abs(rate(h, k2, k3, k4, lnc=mixing) / (mixing**2 * conserving) - 1) < SPINOR_RTOL
+            assert abs(rate(h, k2, k3, k4, lnv=mixing) / (mixing**2 * violating) - 1) < SPINOR_RTOL
+            assert abs(rate(h, k2, k3, k4, lnc=mixing, lnv=mixing) / (mixing**2 * (conserving + violating)) - 1) < SPINOR_RTOL
+        # the two diagrams are distinct functions of the kinematics
+        assert abs(conserving / violating - 1) > 1e-3
+        symmetric = rate(+1, k2, k3, k4, cZ, mixing, mixing) / rate(-1, k3, k2, k4, cZ, mixing, mixing)
+        opposite = rate(+1, k2, k3, k4, cZ, mixing, -mixing) / rate(-1, k3, k2, k4, cZ, mixing, -mixing)
+        assert abs(symmetric - 1) < SPINOR_RTOL
+        assert abs(opposite - 1) > 1e-2
+
+
 def test_generator_exchanges_the_leptons_for_antineutrinos():
     """The event writer and differential_width must both apply the exchange, so that the momenta in
     the events and the density evaluated on them refer to the same charges."""
