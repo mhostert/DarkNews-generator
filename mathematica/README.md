@@ -1,51 +1,42 @@
 # Mathematica derivations
 
-This directory holds the Mathematica notebooks in which the DarkNews amplitudes, traces, and rates were derived, together with the expressions they exported. It is not part of the Python package and is not shipped in the wheels or the source distribution.
-
-## Status
-
-The files are an unedited copy of the working directory `mathematica/` of the `nu2HNLscatt` repository (commit `5e7e363`, plus one uncommitted change to `upscattering_dirac.nb`), taken on 2026-12-12. Nothing has been reorganized, so that relative paths inside the notebooks keep working.
-
-The plan is to edit them here and unify all calculations of amplitudes and Dirac traces, for the full squared forms of the cross sections and decay rates, and for reduced amplitudes suited to an amplitude-level evaluation.
+This directory holds the Mathematica notebooks in which the DarkNews amplitudes, traces, and rates are derived, together with the expressions they export. It is not part of the Python package and is not shipped in the wheels or the source distribution.
 
 ## Requirements
 
 - Mathematica.
-- [FeynCalc](https://feyncalc.github.io), loaded with ``<< FeynCalc` `` in 14 of the 15 notebooks.
+- [FeynCalc](https://feyncalc.github.io), loaded with ``<< FeynCalc` ``.
 
 ## Notebooks
 
-The descriptions follow the titles and section headings of each notebook.
-
 | Notebook | Content |
 | --- | --- |
-| `upscattering.nb` | Upscattering: hadronic and leptonic vertices and tensors, matrix elements, kinematics. |
-| `upscattering_dirac.nb` | The same for a Dirac HNL. |
-| `upscattering_majorana.nb` | The same for a Majorana HNL. |
-| `upscattering_dipole.nb` | Dipole upscattering, 2 → 2 kinematics with polarized initial and final states. |
-| `HNL_decay_dirac.nb` | N → ν ℓ⁺ℓ⁻ for a Dirac HNL: amplitudes, spin sums and traces, full expression, dΓ/dE₊dE₋. |
-| `HNL_decay_majorana.nb` | The same for a Majorana HNL. |
-| `nu_e_e_helicity.nb` | N → ν ℓ⁺ℓ⁻ with a polarized parent, including full propagators and a Breit–Wigner form. |
-| `nu_e_e_helicity_dirac.nb` | The same for a Dirac HNL, with phase space and limiting cases. |
-| `N_2_body_decays.nb` | Polarized two-body decays N_i → N_j Z′ and related channels. |
-| `boson_decay_to_2_fermions.nb` | Z′ and φ′ decays to two fermions. |
-| `Z_decay_demo_of_majorana_sum.nb` | ν_h → ν ν ν: three diagrams, Fierzed amplitude, and the Majorana sum. |
-| `N_to_nu_pi_pi.nb` | N → ν π⁺π⁻. |
-| `NIIPS.nb` | ν A → ν γ A: kinematics, phase space, amplitude. |
-| `dark_bremsstrahlung.nb` | Radiation of an on-shell Z′. |
-| `test_of_cross_section_flattening.nb` | A test of cross-section expressions. It does not load FeynCalc. |
+| `Upscattering.nb` | ν f → N f on nuclei (coherent), nucleons (elastic), quarks (DIS), and electrons, through the Z, Z′, h′, the dipole, and the W. |
+| `DecayRates.nb` | Polarized N → N′ Z′, N′ h′, N′ γ, N → N′ ℓ⁻ℓ⁺, and N → N N N, for Dirac and Majorana HNLs. |
+
+Both notebooks follow the same method. The amplitude is written as a sum of basis amplitudes with effective couplings, one vector per mediator. FeynCalc computes the kernel matrix of spin-summed products of basis amplitudes once, and the squared matrix element of any model is a quadratic form in its effective couplings. Each notebook evaluates top to bottom, checks its results against known limits and against explicit spinors, and lists in its text where its results differ from DarkNews 1.0. Version 1.1 evaluates these kernels directly, so that the differences are resolved (see `CHANGELOG.md`).
+
+## Conventions
+
+- The Lagrangian is stated in Section 1 of each notebook, with the map to the DarkNews parameters (`c_aj`, `d_aj`, `s_aj`, `t_aj`, `ceV`, `deV`, ...).
+- Amplitudes follow from iℒ. A vector exchange is +g₁g₂ J·J/(q² − M²) and a scalar exchange is −s₁s₂/(q² − M²). The dipole vertex for a photon leaving with momentum q is iΓ^ν = 2t σ^{νμ} q_μ, with t = `mu_tr`/2.
+- The W diagrams carry a relative minus sign from fermion exchange and are Fierz-rearranged to the neutral-current form.
+- A Majorana neutral vertex is the pair (g, −g*) for vectors, (s, s*) for scalars, and (t, −t*) for the dipole.
+- Helicities: in upscattering, h is the helicity of the HNL in the center-of-mass frame. In decays, h is the helicity of the parent and angles refer to its rest frame, with z along its direction of flight.
 
 ## Exported expressions
 
-The `.dat` files hold expressions written by the notebooks.
+The notebooks write to `output/`, as Mathematica expressions (`.m`) and as Python source (`.py`). DarkNews evaluates its matrix elements from `upscattering_helicity_amplitudes.py` and `decay_kernel.py`, copies of which live in `src/DarkNews/kernels/`. After changing a notebook, evaluate it and copy these two files there. `tests/test_kernels.py` checks that the copies are in sync. The compiled (Cython) kernels are generated from the two copies when the package is built, so they need no separate step.
 
-- Top level: upscattering matrix elements (`upscattering_*`, `COH_*`, `nucleon_*`, `full_upscattering_helicity.dat`), three-body decay rates (`NtoNuLL*`, `N_*_BSMonly.dat`), and phase-space limits (`umin.dat`, `umax.dat`).
-- `UpsMatrixElements/`: upscattering matrix elements by diagram, with the prefixes `dir_` (Dirac) and `maj_` (Majorana).
-- `DecayRates/`: N_i → N_j ℓ⁻ℓ⁺ rates, spin-averaged and by helicity.
+| File | Content |
+| --- | --- |
+| `upscattering_kernel` | 8 × 8 kernel K(s, t, M, m_N, h). |
+| `upscattering_helicity_amplitudes` | The eight basis amplitudes for each helicity configuration. |
+| `upscattering_terms` | Squared and interference terms in the DarkNews naming (`NC_SQR`, `KinMix_NC_inter`, ...). |
+| `decay_two_body` | dΓ/dcosθ for the vector, scalar, and photon channels, Dirac and Majorana. |
+| `decay_kernel` | 10 × 10 kernel for N → N′ ℓ⁻ℓ⁺ and N → N N N. |
+| `decay_terms` | Squared and interference terms of the three-body decay in the DarkNews naming, Dirac and Majorana. |
 
-## To clean up
+## History
 
-- **Absolute paths.** The notebooks contain absolute paths from several machines (home directories and other project directories). They should be replaced by `NotebookDirectory[]` before this directory is published.
-- **Duplicate files.** `NtoNuLL.dat` and `NtoNuLL_helicity.dat` exist both at the top level and in `DecayRates/`, with identical content. In `UpsMatrixElements/`, each of the six unprefixed `upscattering_*.dat` files is identical to its `maj_` counterpart.
-- **A stray file.** `dark_bremsstrahlung` (no extension) is a second, different copy of `dark_bremsstrahlung.nb`.
-- **Scope.** `NIIPS.nb`, `dark_bremsstrahlung.nb`, and `N_to_nu_pi_pi.nb` cover processes that DarkNews does not generate.
+The notebooks replace the original derivations from the `nu2HNLscatt` repository, which were added in commit `012ec2e` and can be recovered from it.

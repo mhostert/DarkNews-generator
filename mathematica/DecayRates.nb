@@ -1,0 +1,1129 @@
+(* Content-type: application/vnd.wolfram.mathematica *)
+
+Notebook[{Cell["Decay rates: N \[RightArrow] \[Nu] X, N \[RightArrow] \[Nu] \[ScriptL]\:207a\[ScriptL]\:207b, \
+and N \[RightArrow] N N N", "Title"], 
+  Cell[TextData[{"We derive the decay rates of a heavy neutral lepton (HNL) ", 
+     Cell[BoxData[FormBox["N", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " used by DarkNews, for Dirac and Majorana HNLs and for a polarized parent: i) the two-body decays ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "i"], " ", "\[RightArrow]", " ", SubscriptBox["N", "j"], 
+          " ", "Z", "'"}], TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "i"], " ", "\[RightArrow]", " ", SubscriptBox["N", "j"], 
+          " ", "h", "'"}], TraditionalForm]], FormatType -> "TraditionalForm"], ", and ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "i"], " ", "\[RightArrow]", " ", SubscriptBox["N", "j"], 
+          " ", "\[Gamma]"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", ii) the three-body decays ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "i"], " ", "\[RightArrow]", " ", SubscriptBox["N", "j"], 
+          " ", SuperscriptBox["\[ScriptL]", "-"], " ", SuperscriptBox["\[ScriptL]", "+"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], " through the ", 
+     Cell[BoxData[FormBox["Z", TraditionalForm]], FormatType -> "TraditionalForm"], ", the ", 
+     Cell[BoxData[FormBox[RowBox[{"Z", "'"}], TraditionalForm]], FormatType -> "TraditionalForm"], ", the ", 
+     Cell[BoxData[FormBox["W", TraditionalForm]], FormatType -> "TraditionalForm"], ", a scalar ", 
+     Cell[BoxData[FormBox[RowBox[{"h", "'"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", and a transition magnetic moment, and iii) the decays to three neutral leptons, ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "i"], " ", "\[RightArrow]", " ", SubscriptBox["N", "j"], 
+          " ", SubscriptBox["N", "k"], " ", SubscriptBox["N", "l"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", through the ", Cell[BoxData[FormBox["Z", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and the ", 
+     Cell[BoxData[FormBox[RowBox[{"Z", "'"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ". The daughter ", Cell[BoxData[FormBox[SubscriptBox["N", "j"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " can be a light neutrino or a lighter HNL."}], "Text"], 
+  Cell[TextData[{"The notebook is organized as follows. Section 1 fixes the Lagrangian, the Dirac and \
+Majorana Feynman rules, and the index conventions. Section 2 computes the polarized two-body rates and their \
+helicity amplitudes. Section 3 writes the three-body amplitude in a basis of ten structures, computes the \
+kernel matrix of their spin-summed products, and builds the effective couplings for each mediator. Section 4 \
+reduces ", Cell[BoxData[FormBox[RowBox[{"N", " ", "\[RightArrow]", " ", "N", " ", "N", " ", "N"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " to the same basis. Section 5 collects checks. Section 6 exports all expressions."}], "Text"], 
+  Cell["Requirements: Mathematica and FeynCalc (https://feyncalc.github.io), which installs with \
+Import[\"https://raw.githubusercontent.com/FeynCalc/feyncalc/master/install.m\"] followed by \
+InstallFeynCalc[]. All cells evaluate in order in about one minute.", "Text"], 
+  Cell["$FeynCalcStartupMessages = False;\n<< FeynCalc`\noutDir = FileNameJoin[{If[$FrontEnd === Null, \
+Directory[], NotebookDirectory[]], \"output\"}];\nIf[! DirectoryQ[outDir], CreateDirectory[outDir]];", 
+   "Input"], Cell["(* shorthands *)\nPL = GA[7]; PR = GA[6];\nsig[mu_, p_] := DiracSigma[GA[mu], GS[p]];   (* \
+\[Sigma]^{\[Mu]\[Nu]} p_\[Nu], with \[Sigma]^{\[Mu]\[Nu]} = (i/2)[\[Gamma]^\[Mu], \[Gamma]^\[Nu]] \
+*)\nkallen[a_, b_, c_] := a^2 + b^2 + c^2 - 2 a b - 2 a c - 2 b c;", "Input"], 
+  Cell["1. Lagrangian, Feynman rules, and index conventions", "Section"], 
+  Cell[TextData[{"The decay vertices are the Hermitian conjugates of the production vertices of \
+Upscattering.nb. For a parent ", Cell[BoxData[FormBox[SubscriptBox["N", "i"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and a lighter neutral lepton ", 
+     Cell[BoxData[FormBox[SubscriptBox["N", "j"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", with charged leptons \[ScriptL],"}], "Text"], 
+  Cell[BoxData[FormBox[RowBox[{"\[ScriptCapitalL]", " ", "\[Superset]", " ", SubscriptBox["Z", "\[Mu]"], " ", 
+       "(", " ", SubscriptBox["c", "ji"], " ", SubscriptBox[OverscriptBox["N", "_"], "j"], " ", 
+       SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", SubscriptBox["N", "i"], " ", 
+       "+", " ", OverscriptBox["\[ScriptL]", "_"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", "(", 
+       SubscriptBox["c", "V"], " ", "-", " ", SubscriptBox["c", "A"], " ", SuperscriptBox["\[Gamma]", "5"], 
+       ")", " ", "\[ScriptL]", " ", ")", " ", "+", " ", "Z", SubscriptBox["'", "\[Mu]"], " ", "(", " ", 
+       SubscriptBox["d", "ji"], " ", SubscriptBox[OverscriptBox["N", "_"], "j"], " ", 
+       SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", SubscriptBox["N", "i"], " ", 
+       "+", " ", OverscriptBox["\[ScriptL]", "_"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", "(", 
+       SubscriptBox["d", "V"], " ", "-", " ", SubscriptBox["d", "A"], " ", SuperscriptBox["\[Gamma]", "5"], 
+       ")", " ", "\[ScriptL]", " ", ")"}], TraditionalForm]], "DisplayFormula"], 
+  Cell[BoxData[FormBox[RowBox[{"+", " ", "h", "'", " ", "(", " ", SubscriptBox["s", "ji"], " ", 
+       SubscriptBox[OverscriptBox["N", "_"], "j"], " ", SubscriptBox["P", "R"], " ", SubscriptBox["N", "i"], 
+       " ", "+", " ", OverscriptBox["\[ScriptL]", "_"], " ", "(", SubscriptBox["d", "S"], " ", "+", " ", "i", 
+       " ", SubscriptBox["d", "P"], " ", SuperscriptBox["\[Gamma]", "5"], ")", " ", "\[ScriptL]", " ", ")", 
+       " ", "+", " ", SubscriptBox["t", "ji"], " ", SubscriptBox[OverscriptBox["N", "_"], "j"], " ", 
+       SuperscriptBox["\[Sigma]", RowBox[{"\[Mu]", "\[Nu]"}]], " ", SubscriptBox["P", "R"], " ", 
+       SubscriptBox["N", "i"], " ", SubscriptBox["F", RowBox[{"\[Mu]", "\[Nu]"}]], " ", "+", " ", "e", " ", 
+       SubscriptBox["A", "\[Mu]"], " ", OverscriptBox["\[ScriptL]", "_"], " ", 
+       SuperscriptBox["\[Gamma]", "\[Mu]"], " ", "\[ScriptL]", " ", "+", " ", "(", "g", "/", "\[Sqrt]", "2", 
+       ")", " ", SubsuperscriptBox["W", "\[Mu]", "-"], " ", "(", " ", 
+       SubscriptBox["U", RowBox[{"\[ScriptL]", "i"}]], " ", OverscriptBox["\[ScriptL]", "_"], " ", 
+       SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", SubscriptBox["N", "i"], " ", 
+       "+", " ", OverscriptBox["\[ScriptL]", "_"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", 
+       SubscriptBox["P", "L"], " ", SubscriptBox["\[Nu]", "\[ScriptL]"], " ", ")", " ", "+", " ", "h", ".", 
+       "c", "."}], TraditionalForm]], "DisplayFormula"], 
+  Cell[TextData[{"The map to DarkNews is: ", Cell[BoxData[FormBox[SubscriptBox["c", "ji"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " = Cih, ", 
+     Cell[BoxData[FormBox[SubscriptBox["d", "ji"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " = Dih, ", Cell[BoxData[FormBox[SubscriptBox["s", "ji"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " = Sih, ", 
+     Cell[BoxData[FormBox[SubscriptBox["t", "ji"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " = Tih = mu_tr/2, (", Cell[BoxData[FormBox[SubscriptBox["c", "V"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", ", Cell[BoxData[FormBox[SubscriptBox["c", "A"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ") = (ceV, ceA) = (Cv, Ca), (", 
+     Cell[BoxData[FormBox[SubscriptBox["d", "V"], TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[SubscriptBox["d", "A"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ") = (deV, deA) = (Dv, Da), and (", Cell[BoxData[FormBox[SubscriptBox["d", "S"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", ", Cell[BoxData[FormBox[SubscriptBox["d", "P"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     ") = (deS, deP) = (Ds, Dp). DarkNews writes the pseudoscalar vertex as ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["d", "S"], " ", "+", " ", SubscriptBox["d", "P"], " ", 
+          SuperscriptBox["\[Gamma]", "5"]}], TraditionalForm]], FormatType -> "TraditionalForm"], ". This \
+agrees with the Hermitian form above in all squared terms and differs in interference terms, which vanish for \
+deP = 0, the value set by the three-portal model."}], "Text"], 
+  Cell[TextData[{"Dirac HNLs. Only the operators above contribute to ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "i"], " ", "\[RightArrow]", " ", 
+          SubscriptBox["N", "j"]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ". The neutral-lepton vertices are ", 
+     Cell[BoxData[FormBox[RowBox[{"g", " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", 
+          SubscriptBox["P", "L"]}], TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{"s", " ", SubscriptBox["P", "R"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", and, for a photon leaving the vertex with momentum ", 
+     Cell[BoxData[FormBox["q", TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{"i", " ", SuperscriptBox["\[CapitalGamma]", "\[Nu]"], " ", "=", " ", "2", 
+          " ", "t", " ", SuperscriptBox["\[Sigma]", RowBox[{"\[Nu]", "\[Mu]"}]], " ", 
+          SubscriptBox["q", "\[Mu]"], " ", SubscriptBox["P", "R"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     ". The antiparticle decays through the conjugate operators and its rates follow from CP."}], "Text"], 
+  Cell[TextData[{"Majorana HNLs. With ", 
+     Cell[BoxData[FormBox[RowBox[{"N", " ", "=", " ", SuperscriptBox["N", "c"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " for parent and daughter, each operator and its Hermitian conjugate \
+reach the same final state. The identities ", 
+     Cell[BoxData[FormBox[RowBox[{OverscriptBox["\[Psi]", "_"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], 
+          " ", SubscriptBox["P", "L"], " ", "\[Chi]", " ", "=", " ", "-", OverscriptBox["\[Chi]", "_"], " ", 
+          SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "R"], " ", "\[Psi]"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{OverscriptBox["\[Psi]", "_"], " ", SubscriptBox["P", "L"], " ", "\[Chi]", 
+          " ", "=", " ", OverscriptBox["\[Chi]", "_"], " ", SubscriptBox["P", "L"], " ", "\[Psi]"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ", and ", 
+     Cell[BoxData[FormBox[RowBox[{OverscriptBox["\[Psi]", "_"], " ", SuperscriptBox["\[Sigma]", 
+           RowBox[{"\[Mu]", "\[Nu]"}]], " ", SubscriptBox["P", "L"], " ", "\[Chi]", " ", "=", " ", "-", 
+          OverscriptBox["\[Chi]", "_"], " ", SuperscriptBox["\[Sigma]", RowBox[{"\[Mu]", "\[Nu]"}]], " ", 
+          SubscriptBox["P", "L"], " ", "\[Psi]"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " turn the vertices into"}], "Text"], 
+  Cell[BoxData[FormBox[RowBox[{"g", " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], 
+       " ", "-", " ", SuperscriptBox["g", "*"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", 
+       SubscriptBox["P", "R"], " ", ",", " ", " ", " ", " ", " ", "s", " ", SubscriptBox["P", "R"], " ", "+", 
+       " ", SuperscriptBox["s", "*"], " ", SubscriptBox["P", "L"], " ", ",", " ", " ", " ", " ", " ", "t", 
+       " ", SuperscriptBox["\[Sigma]", RowBox[{"\[Mu]", "\[Nu]"}]], " ", SubscriptBox["P", "R"], " ", "-", 
+       " ", SuperscriptBox["t", "*"], " ", SuperscriptBox["\[Sigma]", RowBox[{"\[Mu]", "\[Nu]"}]], " ", 
+       SubscriptBox["P", "L"]}], TraditionalForm]], "DisplayFormula"], 
+  Cell[TextData[{"We therefore carry a pair of couplings for each neutral vertex, (", 
+     Cell[BoxData[FormBox[SubscriptBox["g", "L"], TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[SubscriptBox["g", "R"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     "), (", Cell[BoxData[FormBox[SubscriptBox["s", "R"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", ", Cell[BoxData[FormBox[SubscriptBox["s", "L"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "), and (", 
+     Cell[BoxData[FormBox[SubscriptBox["t", "R"], TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[SubscriptBox["t", "L"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     "). The Dirac case is (", Cell[BoxData[FormBox["g", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", 0), (", Cell[BoxData[FormBox["s", TraditionalForm]], FormatType -> "TraditionalForm"], ", 0), (", 
+     Cell[BoxData[FormBox["t", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", 0) and the Majorana case is (", Cell[BoxData[FormBox["g", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", ", Cell[BoxData[FormBox[RowBox[{"-", SuperscriptBox["g", "*"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], "), (", 
+     Cell[BoxData[FormBox["s", TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[SuperscriptBox["s", "*"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     "), (", Cell[BoxData[FormBox["t", TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{"-", SuperscriptBox["t", "*"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "). A Majorana final state is its own antiparticle, so that the \
+Majorana rate is the full rate. The Dirac rate to ", Cell[BoxData[FormBox["\[Nu]", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and the rate of the antiparticle to ", 
+     Cell[BoxData[FormBox[OverscriptBox["\[Nu]", "_"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " are separate."}], "Text"], 
+  Cell[TextData[{"Index conventions. In the mass basis the neutral currents are ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["Z", "\[Mu]"], " ", SubscriptBox["\[CapitalSigma]", "ab"], 
+          " ", SubscriptBox["C", "ab"], " ", SubscriptBox[OverscriptBox["N", "_"], "a"], " ", 
+          SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", SubscriptBox["N", "b"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[RowBox[{"Z", SubscriptBox["'", "\[Mu]"], " ", SubscriptBox["\[CapitalSigma]", 
+           "ab"], " ", SubscriptBox["D", "ab"], " ", SubscriptBox[OverscriptBox["N", "_"], "a"], " ", 
+          SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", SubscriptBox["N", "b"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", with Hermitian matrices. In a model with active flavors \[Alpha] and one dark flavor ", 
+     Cell[BoxData[FormBox["D", TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["C", "ab"], " ", "=", " ", "(", "g", "/", 
+          SubscriptBox["2c", "W"], ")", " ", SubscriptBox["\[CapitalSigma]", "\[Alpha]"], " ", 
+          SubsuperscriptBox["U", RowBox[{"\[Alpha]", "a"}], "*"], " ", SubscriptBox["U", 
+           RowBox[{"\[Alpha]", "b"}]]}], TraditionalForm]], FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["D", "ab"], " ", "=", " ", SubscriptBox["g", "D"], " ", 
+          SubsuperscriptBox["U", "Da", "*"], " ", SubscriptBox["U", "Db"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", up to the ", Cell[BoxData[FormBox["Z", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "-", Cell[BoxData[FormBox[RowBox[{"Z", "'"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " mixing corrections. Unitarity then gives ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[CapitalSigma]", "\[Alpha]"], " ", 
+          SubsuperscriptBox["U", RowBox[{"\[Alpha]", "a"}], "*"], " ", SubscriptBox["U", 
+           RowBox[{"\[Alpha]", "b"}]], " ", "=", " ", SubscriptBox["\[Delta]", "ab"], " ", "-", " ", 
+          SubsuperscriptBox["U", "Da", "*"], " ", SubscriptBox["U", "Db"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     ", i.e., the off-diagonal entries of the two matrices have opposite signs."}], "Text"], 
+  Cell["For decays to light neutrinos, the daughters are not observed and the rate is summed over the three \
+light states. Since they are degenerate, the sum can be taken in any basis. DarkNews uses the low-energy \
+flavor basis, with couplings c_aj[\[Alpha], i], d_aj[\[Alpha], i], s_aj[\[Alpha], i], and t_aj[\[Alpha], i], \
+and defines a single effective coupling per mediator for the daughter nu_light,", "Text"], 
+  Cell[BoxData[FormBox[RowBox[{SubscriptBox["C", "ih"], " ", "=", " ", "(", " ", 
+       SubscriptBox["\[CapitalSigma]", "\[Alpha]"], " ", "|", SubscriptBox["c", RowBox[{"\[Alpha]", "i"}]], 
+       SuperscriptBox["|", "2"], " ", SuperscriptBox[")", RowBox[{"1", "/", "2"}]], " ", ",", " ", " ", " ", 
+       SubscriptBox["D", "ih"], " ", "=", " ", "(", " ", SubscriptBox["\[CapitalSigma]", "\[Alpha]"], " ", 
+       "|", SubscriptBox["d", RowBox[{"\[Alpha]", "i"}]], SuperscriptBox["|", "2"], " ", 
+       SuperscriptBox[")", RowBox[{"1", "/", "2"}]], " ", ",", " ", " ", " ", SubscriptBox["S", "ih"], " ", 
+       "=", " ", "(", " ", SubscriptBox["\[CapitalSigma]", "\[Alpha]"], " ", "|", 
+       SubscriptBox["s", RowBox[{"\[Alpha]", "i"}]], SuperscriptBox["|", "2"], " ", 
+       SuperscriptBox[")", RowBox[{"1", "/", "2"}]], " ", ",", " ", " ", " ", SubscriptBox["T", "ih"], " ", 
+       "=", " ", "(", " ", SubscriptBox["\[CapitalSigma]", "\[Alpha]"], " ", "|", 
+       SubscriptBox["t", RowBox[{"\[Alpha]", "i"}]], SuperscriptBox["|", "2"], " ", 
+       SuperscriptBox[")", RowBox[{"1", "/", "2"}]]}], TraditionalForm]], "DisplayFormula"], 
+  Cell[TextData[{"This is exact for every squared term, since ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[CapitalSigma]", "\[Alpha]"], " ", "|", 
+          SubscriptBox["c", RowBox[{"\[Alpha]", "i"}]], SuperscriptBox["|", "2"], " ", "K", " ", "=", " ", 
+          SubsuperscriptBox["C", "ih", "2"], " ", "K"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ". For an interference term the exact sum is ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[CapitalSigma]", "\[Alpha]"], " ", 
+          SubscriptBox["c", RowBox[{"\[Alpha]", "i"}]], " ", SubscriptBox["d", RowBox[{"\[Alpha]", "i"}]]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ", which equals ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["C", "ih"], " ", SubscriptBox["D", "ih"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     " only if the two coupling vectors are aligned in flavor space. In general ", 
+     Cell[BoxData[FormBox[RowBox[{"|", SubscriptBox["\[CapitalSigma]", "\[Alpha]"], " ", 
+          SubscriptBox["c", RowBox[{"\[Alpha]", "i"}]], " ", SubscriptBox["d", RowBox[{"\[Alpha]", "i"}]], 
+          "|", " ", "\[LessEqual]", " ", SubscriptBox["C", "ih"], " ", SubscriptBox["D", "ih"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ". In the three-portal model both vectors are proportional to ", 
+     Cell[BoxData[FormBox[SubscriptBox["U", RowBox[{"\[Alpha]", "i"}]], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and the prescription is exact. The ", 
+     Cell[BoxData[FormBox["W", TraditionalForm]], FormatType -> "TraditionalForm"], " contributes only to the \
+daughter flavor that matches the charged lepton, so that it cannot be absorbed in a flavor-summed coupling. \
+In Section 3 we give the amplitude for a single daughter state. The flavor sum is the sum of msqDecay over \
+\[Alpha]."}], "Text"], Cell["2. Two-body decays", "Section"], 
+  Cell[TextData[{"We consider ", Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "i"], "(", "p", ")", " ", 
+          "\[RightArrow]", " ", SubscriptBox["N", "j"], "(", SubscriptBox["p", "1"], ")", " ", "B", "(", 
+          SubscriptBox["p", "2"], ")"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " in the rest frame of the parent, where ", Cell[BoxData[FormBox["B", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " is a vector of mass ", 
+     Cell[BoxData[FormBox[SubscriptBox["m", "B"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", a scalar, or a photon. The parent has spin projection ", 
+     Cell[BoxData[FormBox[RowBox[{"h", "/", "2"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " along ", Cell[BoxData[FormBox["z", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", which is its direction of flight in the laboratory, so that ", 
+     Cell[BoxData[FormBox["h", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " is its helicity. The angle \[Theta] is the polar angle of the daughter ", 
+     Cell[BoxData[FormBox[SubscriptBox["N", "j"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", as in DarkNews. The boson is emitted at \[Pi] - \[Theta]. We write ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["r", "j"], " ", "=", " ", SubscriptBox["m", "j"], "/", 
+          SubscriptBox["m", "i"]}], TraditionalForm]], FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["r", "B"], " ", "=", " ", SubscriptBox["m", "B"], "/", 
+          SubscriptBox["m", "i"]}], TraditionalForm]], FormatType -> "TraditionalForm"], "."}], "Text"], 
+  Cell["FCClearScalarProducts[];\nSP[p, p] = mi^2; SP[p1, p1] = mj^2; SP[p2, p2] = mB^2;\nSP[p, p1] = (mi^2 + \
+mj^2 - mB^2)/2; SP[p, p2] = (mi^2 - mj^2 + mB^2)/2; SP[p1, p2] = (mi^2 - mj^2 - mB^2)/2;\n(* spin four-vector \
+of the parent, (0, 0, 0, 1) in its rest frame *)\nSP[sp, sp] = -1; SP[sp, p] = 0; SP[sp, p1] = -kcm cost; \
+SP[sp, p2] = kcm cost;\nproj2 = (1 + h GA[5] . GS[sp])/2;\nkcmRule = kcm -> mi/2 Sqrt[kallen[1, rj^2, \
+rB^2]];\n(* d\[CapitalGamma]/dcos\[Theta] = |M|^2 k/(16 \[Pi] mi^2), after the azimuthal integration \
+*)\ndGamma2[msq_] := msq kcm/(16 Pi mi^2);", "Input"], Cell["We keep complex couplings in this section. The \
+symbols gLc, gRc, etc. stand for the complex conjugates. The function conj builds the conjugate amplitude.", 
+   "Text"], Cell["conjRules = {gL -> gLc, gLc -> gL, gR -> gRc, gRc -> gR, sL -> sLc, sLc -> sL, sR -> sRc, \
+sRc -> sR, tL -> tLc, tLc -> tL, tR -> tRc, tRc -> tR};\nconj[x_] := ComplexConjugate[x] /. conjRules /. mu \
+-> nu;\ntrace2[x_] := Simplify[(FermionSpinSum[x] // DiracSimplify // Contract // EpsEvaluate) /. h^2 -> \
+1];\ndiracRules = {gR -> 0, gRc -> 0, gL -> g, gLc -> gc, sL -> 0, sLc -> 0, sR -> g, sRc -> gc, tL -> 0, tLc \
+-> 0, tR -> g, tRc -> gc};\nmajoranaRules = {gL -> g, gLc -> gc, gR -> -gc, gRc -> -g, sR -> g, sRc -> gc, sL \
+-> gc, sLc -> g, tR -> g, tRc -> gc, tL -> -gc, tLc -> -g};\nmassRatios = {mj -> rj mi, mB -> rB mi};", 
+   "Input"], Cell["2.1 Vector: N_i \[RightArrow] N_j Z'", "Subsection"], 
+  Cell[TextData[{"The amplitude is ", 
+     Cell[BoxData[FormBox[RowBox[{"\[ScriptCapitalM]", " ", "=", " ", SubscriptBox[OverscriptBox["u", "_"], 
+           "j"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", "(", SubscriptBox["g", "L"], " ", 
+          SubscriptBox["P", "L"], " ", "+", " ", SubscriptBox["g", "R"], " ", SubscriptBox["P", "R"], ")", 
+          " ", SubscriptBox["u", "i"], " ", SubsuperscriptBox["\[CurlyEpsilon]", "\[Mu]", "*"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], " and the polarization sum is ", 
+     Cell[BoxData[FormBox[RowBox[{"-", SubscriptBox["g", RowBox[{"\[Mu]", "\[Nu]"}]], " ", "+", " ", 
+          SubscriptBox["p", RowBox[{"2", "\[Mu]"}]], " ", SubscriptBox["p", RowBox[{"2", "\[Nu]"}]], "/", 
+          SubsuperscriptBox["m", "B", "2"]}], TraditionalForm]], FormatType -> "TraditionalForm"], "."}], 
+   "Text"], Cell["ampV = SpinorUBar[p1, mj] . GA[mu] . (gL PL + gR PR) . proj2 . SpinorU[p, mi];\nmsqV = \
+trace2[ampV conj[ampV] (-MT[mu, nu] + FV[p2, mu] FV[p2, nu]/mB^2)];\ndGammaV[\"dirac\"] = \
+Simplify[dGamma2[msqV] /. diracRules /. massRatios];\ndGammaV[\"majorana\"] = Simplify[dGamma2[msqV] /. \
+majoranaRules /. massRatios];\n{dGammaV[\"dirac\"], dGammaV[\"majorana\"]}", "Input"], 
+  Cell[TextData[{"The Dirac rate has the angular distribution ", 
+     Cell[BoxData[FormBox[RowBox[{"1", " ", "+", " ", "a", " ", "h", " ", "cos", "\[Theta]"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], " and the Majorana rate is isotropic. The \
+mass-insertion term of the Majorana rate is proportional to ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["r", "j"], " ", "Re", "(", SuperscriptBox["g", "2"], ")"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ". The total widths follow."}], "Text"], 
+  Cell["GammaV[type_] := Simplify[Integrate[dGammaV[type], {cost, -1, 1}] /. kcmRule, Assumptions -> {mi > \
+0}];\n{GammaV[\"dirac\"], GammaV[\"majorana\"]}", "Input"], Cell["2.2 Scalar: N_i \[RightArrow] N_j h'", 
+   "Subsection"], Cell["ampS = SpinorUBar[p1, mj] . (sR PR + sL PL) . proj2 . SpinorU[p, mi];\nmsqS = \
+trace2[ampS conj[ampS]];\ndGammaS[\"dirac\"] = Simplify[dGamma2[msqS] /. diracRules /. \
+massRatios];\ndGammaS[\"majorana\"] = Simplify[dGamma2[msqS] /. majoranaRules /. massRatios];\nGammaS[type_] \
+:= Simplify[Integrate[dGammaS[type], {cost, -1, 1}] /. kcmRule, Assumptions -> {mi > \
+0}];\n{dGammaS[\"dirac\"], dGammaS[\"majorana\"], GammaS[\"dirac\"], GammaS[\"majorana\"]}", "Input"], 
+  Cell["2.3 Photon: N_i \[RightArrow] N_j \[Gamma]", "Subsection"], 
+  Cell[TextData[{"The amplitude is ", 
+     Cell[BoxData[FormBox[RowBox[{"\[ScriptCapitalM]", " ", "=", " ", "-", "2", " ", "i", " ", 
+          SubscriptBox[OverscriptBox["u", "_"], "j"], " ", SuperscriptBox["\[Sigma]", 
+           RowBox[{"\[Nu]", "\[Mu]"}]], " ", SubscriptBox["p", RowBox[{"2", "\[Mu]"}]], " ", "(", 
+          SubscriptBox["t", "R"], " ", SubscriptBox["P", "R"], " ", "+", " ", SubscriptBox["t", "L"], " ", 
+          SubscriptBox["P", "L"], ")", " ", SubscriptBox["u", "i"], " ", SubsuperscriptBox["\[CurlyEpsilon]", 
+           "\[Nu]", "*"]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " and the polarization sum is ", 
+     Cell[BoxData[FormBox[RowBox[{"-", SubscriptBox["g", RowBox[{"\[Mu]", "\[Nu]"}]]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "."}], "Text"], Cell["ampT = -2 I SpinorUBar[p1, mj] . sig[mu, p2] . \
+(tR PR + tL PL) . proj2 . SpinorU[p, mi];\nmsqT = trace2[ampT conj[ampT] (-MT[mu, nu])] /. mB -> \
+0;\nphotonRules = {mB -> 0, rB -> 0};\ndGammaT[\"dirac\"] = Simplify[dGamma2[msqT] /. diracRules /. \
+massRatios /. photonRules];\ndGammaT[\"majorana\"] = Simplify[dGamma2[msqT] /. majoranaRules /. massRatios /. \
+photonRules];\nGammaT[type_] := Simplify[Integrate[dGammaT[type], {cost, -1, 1}] /. kcmRule /. photonRules, \
+Assumptions -> {mi > 0, 0 < rj < 1}];\n{dGammaT[\"dirac\"], dGammaT[\"majorana\"], GammaT[\"dirac\"], \
+GammaT[\"majorana\"]}", "Input"], Cell[TextData[{"The Majorana photon rate has no mass-insertion term, in \
+contrast with the vector and scalar rates: the interference of the two chiralities is proportional to ", 
+     Cell[BoxData[FormBox[SuperscriptBox["q", "2"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " and vanishes for a real photon. It is present for a virtual photon (Section 3)."}], "Text"], 
+  Cell["2.4 Comparison with DarkNews", "Subsection"], 
+  Cell[TextData[{"We compare with the expressions of decay_rates.py (DarkNews 1.0), transcribed below with ", 
+     Cell[BoxData[FormBox["v", TraditionalForm]], FormatType -> "TraditionalForm"], " the coupling and vc its \
+conjugate. Each entry of the output is the difference between our result and the DarkNews one. All vanish."}]\
+, "Text"], Cell["Module[{lh = Sqrt[kallen[1, rj^2, rB^2]], k, dn, mine, toV = {g -> v, gc -> vc}},\n k = mi \
+lh/2;\n dn = <|\n   \"V dirac\" -> mi/(rB^2 32 Pi) lh v vc/2 (2 cost h k/mi (rj^2 + 2 rB^2 - 1) + (rj^4 + \
+(rB^2 - 2) rj^2 - 2 rB^4 + rB^2 + 1)),\n   \"V majorana\" -> mi/(rB^2 32 Pi) lh (3 rj rB^2 (vc^2 + v^2) + v \
+vc (rj^4 + (rB^2 - 2) rj^2 - 2 rB^4 + rB^2 + 1)),\n   \"S dirac\" -> mi/(32 Pi) lh v vc/2 (-2 cost h k/mi + \
+(1 + rj^2 - rB^2)),\n   \"S majorana\" -> mi/(32 Pi) lh (rj (vc^2 + v^2) + v vc (1 + rj^2 - rB^2)),\n   \
+\"photon dirac\" -> mi^3/(8 Pi) (1 - rj^2)^2 v vc (1 - rj^2 + h cost (1 - rj^2)),\n   \"photon majorana\" -> \
+mi^3/(8 Pi) (1 - rj^2)^2 2 v vc (1 - rj^2)|>;\n mine = <|\"V dirac\" -> dGammaV[\"dirac\"], \"V majorana\" -> \
+dGammaV[\"majorana\"], \"S dirac\" -> dGammaS[\"dirac\"], \"S majorana\" -> dGammaS[\"majorana\"],\n   \
+\"photon dirac\" -> dGammaT[\"dirac\"], \"photon majorana\" -> dGammaT[\"majorana\"]|>;\n \
+Association[KeyValueMap[#1 -> Simplify[(#2 /. toV /. kcmRule /. If[StringStartsQ[#1, \"photon\"], \
+photonRules, {}]) - dn[#1], Assumptions -> {mi > 0, 0 < rj < 1}] &, mine]]]", "Input"], 
+  Cell["2.5 Helicity amplitudes", "Subsection"], 
+  Cell[TextData[{"We evaluate the two-body amplitudes with explicit spinors in the Weyl representation. The \
+parent is at rest with spin projection ", Cell[BoxData[FormBox[RowBox[{"h", "/", "2"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " along ", Cell[BoxData[FormBox["z", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     ". The daughter has helicity \[Lambda] and is emitted at the polar angle \[Theta] in the ", 
+     Cell[BoxData[FormBox["x", TraditionalForm]], FormatType -> "TraditionalForm"], "-", 
+     Cell[BoxData[FormBox["z", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " plane. The boson has helicity ", Cell[BoxData[FormBox[SubscriptBox["\[Lambda]", "B"], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], " along its own momentum. We use ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["b", "\[PlusMinus]"], " ", "=", " ", 
+          SqrtBox[RowBox[{SubscriptBox["E", "j"], " ", "\[PlusMinus]", " ", "k"}]]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", with ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["b", "+"], " ", SubscriptBox["b", "-"], " ", "=", " ", 
+          SubscriptBox["m", "j"]}], TraditionalForm]], FormatType -> "TraditionalForm"], "."}], "Text"], 
+  Cell["id2 = IdentityMatrix[2]; z2 = ConstantArray[0, {2, 2}];\ngam[0] = ArrayFlatten[{{z2, id2}, {id2, \
+z2}}];\nDo[gam[i] = ArrayFlatten[{{z2, PauliMatrix[i]}, {-PauliMatrix[i], z2}}], {i, 3}];\ngam5 = \
+ArrayFlatten[{{-id2, z2}, {z2, id2}}];\none = IdentityMatrix[4]; pl = (one - gam5)/2; pr = (one + \
+gam5)/2;\neta = {1, -1, -1, -1};\nslash[q_] := Sum[eta[[m + 1]] q[[m + 1]] gam[m], {m, 0, 3}];\nsigq[m_, q_] \
+:= I/2 (gam[m] . slash[q] - slash[q] . gam[m]);   (* \[Sigma]^{m\[Nu]} q_\[Nu] *)\ncon[a_, b_] := \
+Sum[eta[[m]] a[[m]] b[[m]], {m, 4}];\nchi[1, th_, ph_] := {Cos[th/2], Exp[I ph] Sin[th/2]};\nchi[-1, th_, \
+ph_] := {-Exp[-I ph] Sin[th/2], Cos[th/2]};\nuW[wp_, wm_, th_, ph_, l_] := Join[If[l == 1, wm, wp] chi[l, th, \
+ph], If[l == 1, wp, wm] chi[l, th, ph]];\nbar[w_] := ComplexExpand[Conjugate[w]] . gam[0];\n(* polarization \
+vectors (upper index) of a boson moving along (th, ph): helicity \[PlusMinus]1 and 0 *)\npol[1, th_, ph_, \
+en_, k_, m_] := -{0, Cos[th] Cos[ph] - I Sin[ph], Cos[th] Sin[ph] + I Cos[ph], -Sin[th]}/Sqrt[2];\npol[-1, \
+th_, ph_, en_, k_, m_] := {0, Cos[th] Cos[ph] + I Sin[ph], Cos[th] Sin[ph] - I Cos[ph], \
+-Sin[th]}/Sqrt[2];\npol[0, th_, ph_, en_, k_, m_] := {k, en Sin[th] Cos[ph], en Sin[th] Sin[ph], en \
+Cos[th]}/m;", "Input"], Cell["Block[{k, ej, eb, ui, ubj, p2v, epsC, simp},\n  k = (bp^2 - bm^2)/2; eb = mi - \
+(bp^2 + bm^2)/2;\n  ui[hh_] := wi Join[chi[hh, 0, 0], chi[hh, 0, 0]];\n  ubj[l_] := bar[uW[bp, bm, th, 0, \
+l]];\n  p2v = {eb, -k Sin[th], 0, -k Cos[th]};\n  epsC[lb_] := ComplexExpand[Conjugate[pol[lb, Pi - th, Pi, \
+eb, k, mB]]];\n  simp[x_] := FullSimplify[TrigReduce[ComplexExpand[x]] /. th -> 2 hth] /. hth -> th/2 /. wi \
+-> Sqrt[mi];\n  Do[\n   helV[hh, l, lb] = simp[con[Table[ubj[l] . gam[m] . (gL pl + gR pr) . ui[hh], {m, 0, \
+3}], epsC[lb]]],\n   {hh, {-1, 1}}, {l, {-1, 1}}, {lb, {-1, 0, 1}}];\n  Do[\n   helS[hh, l] = simp[ubj[l] . \
+(sR pr + sL pl) . ui[hh]];\n   Do[helT[hh, l, lb] = simp[-2 I con[Table[ubj[l] . sigq[m, p2v] . (tR pr + tL \
+pl) . ui[hh], {m, 0, 3}], epsC[lb]] /. mB -> 0], {lb, {-1, 1}}],\n   {hh, {-1, 1}}, {l, {-1, \
+1}}]];\nColumn[{\n  Grid[Prepend[Flatten[Table[{hh, l, lb, helV[hh, l, lb]}, {hh, {-1, 1}}, {l, {-1, 1}}, \
+{lb, {-1, 0, 1}}], 2], {\"h\", \"\[Lambda]\", \"\[Lambda]B\", \"vector\"}], Frame -> All, Alignment -> \
+Left],\n  Grid[Prepend[Flatten[Table[{hh, l, helS[hh, l]}, {hh, {-1, 1}}, {l, {-1, 1}}], 1], {\"h\", \
+\"\[Lambda]\", \"scalar\"}], Frame -> All, Alignment -> Left],\n  Grid[Prepend[Flatten[Table[{hh, l, lb, \
+helT[hh, l, lb]}, {hh, {-1, 1}}, {l, {-1, 1}}, {lb, {-1, 1}}], 2], {\"h\", \"\[Lambda]\", \
+\"\[Lambda]\[Gamma]\", \"photon\"}], Frame -> All, Alignment -> Left]}, Spacings -> 2]", "Input"], 
+  Cell[TextData[{"The boson energy and momentum are ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["m", "i"], " ", "-", " ", "(", SubsuperscriptBox["b", "+", 
+           "2"], " ", "+", " ", SubsuperscriptBox["b", "-", "2"], ")", "/", "2"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[RowBox[{"(", SubsuperscriptBox["b", "+", "2"], " ", "-", " ", 
+          SubsuperscriptBox["b", "-", "2"], ")", "/", "2"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", which are equal for the photon. We check that the squared helicity \
+amplitudes, summed over the final helicities, reproduce the traces at a numerical point with complex \
+couplings. The output is the list of differences for ", Cell[BoxData[FormBox["h", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " = -1, +1 and the three channels."}], "Text"], 
+  Cell["Module[{num, k, ej, rules, cpl, cplc, sumH},\n cpl = {gL -> 0.3 + 0.2 I, gR -> -0.1 + 0.4 I, sR -> \
+0.5 - 0.1 I, sL -> 0.2 + 0.3 I, tR -> 0.7 + 0.2 I, tL -> -0.3 + 0.1 I};\n cplc = {gLc -> 0.3 - 0.2 I, gRc -> \
+-0.1 - 0.4 I, sRc -> 0.5 + 0.1 I, sLc -> 0.2 - 0.3 I, tRc -> 0.7 - 0.2 I, tLc -> -0.3 - 0.1 I};\n rules[mb_] \
+:= Module[{mI = 1.3, mJ = 0.4, kk, e},\n   kk = Sqrt[kallen[mI^2, mJ^2, mb^2]]/(2 mI); e = Sqrt[kk^2 + \
+mJ^2];\n   {mi -> mI, mj -> mJ, mB -> mb, bp -> Sqrt[e + kk], bm -> Sqrt[e - kk], th -> 0.9, cost -> \
+Cos[0.9], kcm -> kk}];\n Chop[Table[{\n    Sum[Abs[helV[hh, l, lb] /. cpl /. rules[0.6]]^2, {l, {-1, 1}}, \
+{lb, {-1, 0, 1}}] - (msqV /. h -> hh /. cpl /. cplc /. rules[0.6]),\n    Sum[Abs[helS[hh, l] /. cpl /. \
+rules[0.6]]^2, {l, {-1, 1}}] - (msqS /. h -> hh /. cpl /. cplc /. rules[0.6]),\n    Sum[Abs[helT[hh, l, lb] \
+/. cpl /. rules[0]]^2, {l, {-1, 1}}, {lb, {-1, 1}}] - (msqT /. h -> hh /. cpl /. cplc /. rules[0])}, {hh, \
+{-1, 1}}], 10^-10]]", "Input"], Cell["2.6 Mediator decays to charged leptons", "Subsection"], 
+  Cell[TextData[{"An on-shell mediator decays as ", 
+     Cell[BoxData[FormBox[RowBox[{"Z", "'", " ", "\[RightArrow]", " ", SuperscriptBox["\[ScriptL]", "+"], 
+          " ", SuperscriptBox["\[ScriptL]", "-"]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " or ", Cell[BoxData[FormBox[RowBox[{"h", "'", " ", "\[RightArrow]", " ", SuperscriptBox["\[ScriptL]", 
+           "+"], " ", SuperscriptBox["\[ScriptL]", "-"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     ". The widths, summed over the lepton spins, are given below for the couplings of Section 1, with ", 
+     Cell[BoxData[FormBox[RowBox[{"r", " ", "=", " ", SubscriptBox["m", "\[ScriptL]"], "/", 
+          SubscriptBox["m", "B"]}], TraditionalForm]], FormatType -> "TraditionalForm"], ". DarkNews uses the \
+vector coupling alone in gamma_V_to_ell_ell and the scalar coupling alone in gamma_S_to_ell_ell."}], "Text"], 
+  Cell["FCClearScalarProducts[];\nSP[l1, l1] = mlep^2; SP[l2, l2] = mlep^2; SP[l1, l2] = (mB^2 - 2 \
+mlep^2)/2;\nModule[{aV, aS, betaL = Sqrt[1 - 4 mlep^2/mB^2], width},\n width[msq_] := msq betaL/(16 Pi mB);\n \
+aV = SpinorUBar[l1, mlep] . GA[mu] . (gV - gA GA[5]) . SpinorV[l2, mlep];\n aS = SpinorUBar[l1, mlep] . (gS + \
+I gP GA[5]) . SpinorV[l2, mlep];\n GammaVll = Simplify[width[1/3 trace2[aV (ComplexConjugate[aV] /. mu -> nu) \
+(-MT[mu, nu] + FV[l1 + l2, mu] FV[l1 + l2, nu]/mB^2)]] /. mlep -> r mB, Assumptions -> mB > 0];\n GammaSll = \
+Simplify[width[trace2[aS ComplexConjugate[aS]]] /. mlep -> r mB, Assumptions -> mB > 0];\n {GammaVll, \
+GammaSll}]", "Input"], Cell["3. Three-body decays: N_i \[RightArrow] N_j \[ScriptL]\:207b \[ScriptL]\:207a", 
+   "Section"], Cell[TextData[{"We label the momenta as in DarkNews, ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "i"], "(", SubscriptBox["k", "1"], ")", " ", 
+          "\[RightArrow]", " ", SuperscriptBox["\[ScriptL]", "-"], "(", SubscriptBox["k", "2"], ")", " ", 
+          SuperscriptBox["\[ScriptL]", "+"], "(", SubscriptBox["k", "3"], ")", " ", SubscriptBox["N", "j"], 
+          "(", SubscriptBox["k", "4"], ")"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", with masses ", Cell[BoxData[FormBox[SubscriptBox["m", "1"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " to ", 
+     Cell[BoxData[FormBox[SubscriptBox["m", "4"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " and the invariants ", Cell[BoxData[FormBox[RowBox[{"t", " ", "=", " ", "(", SubscriptBox["k", "2"], 
+          " ", "+", " ", SubscriptBox["k", "3"], SuperscriptBox[")", "2"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{"u", " ", "=", " ", "(", SubscriptBox["k", "2"], " ", "+", " ", 
+          SubscriptBox["k", "4"], SuperscriptBox[")", "2"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", and ", 
+     Cell[BoxData[FormBox[RowBox[{"v", " ", "=", " ", "(", SubscriptBox["k", "3"], " ", "+", " ", 
+          SubscriptBox["k", "4"], SuperscriptBox[")", "2"], " ", "=", " ", "\[CapitalSigma]", " ", 
+          SuperscriptBox["m", "2"], " ", "-", " ", "t", " ", "-", " ", "u"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "."}], "Text"], Cell["3.1 Amplitude and basis", "Subsection"], 
+  Cell[TextData[{"With the Feynman rules of Section 1 and the propagators ", 
+     Cell[BoxData[FormBox[RowBox[{"-", "i", " ", "(", SubscriptBox["g", RowBox[{"\[Mu]", "\[Nu]"}]], " ", 
+          "-", " ", "\[Xi]", " ", SubscriptBox["q", "\[Mu]"], " ", SubscriptBox["q", "\[Nu]"], "/", 
+          SubsuperscriptBox["M", "X", "2"], ")", "/", "(", SuperscriptBox["q", "2"], " ", "-", " ", 
+          SubsuperscriptBox["M", "X", "2"], ")"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " and ", Cell[BoxData[FormBox[RowBox[{"i", "/", "(", SuperscriptBox["q", "2"], " ", "-", " ", 
+          SubsuperscriptBox["M", "S", "2"], ")"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", the neutral-current amplitudes are, for ", 
+     Cell[BoxData[FormBox[RowBox[{"q", " ", "=", " ", SubscriptBox["k", "2"], " ", "+", " ", 
+          SubscriptBox["k", "3"]}], TraditionalForm]], FormatType -> "TraditionalForm"], ","}], "Text"], 
+  Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[ScriptCapitalM]", "X"], " ", "=", " ", "[", " ", 
+       SubscriptBox[OverscriptBox["u", "_"], "4"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", "(", 
+       SubscriptBox["g", "L"], " ", SubscriptBox["P", "L"], " ", "+", " ", SubscriptBox["g", "R"], " ", 
+       SubscriptBox["P", "R"], ")", " ", SubscriptBox["u", "1"], " ", "]", " ", "[", " ", 
+       SubscriptBox[OverscriptBox["u", "_"], "2"], " ", SuperscriptBox["\[Gamma]", "\[Nu]"], " ", "(", 
+       SubscriptBox["g", "V"], " ", "-", " ", SubscriptBox["g", "A"], " ", SuperscriptBox["\[Gamma]", "5"], 
+       ")", " ", SubscriptBox["v", "3"], " ", "]", " ", "(", " ", SubscriptBox["g", 
+        RowBox[{"\[Mu]", "\[Nu]"}]], " ", "-", " ", "\[Xi]", " ", SubscriptBox["q", "\[Mu]"], " ", 
+       SubscriptBox["q", "\[Nu]"], " ", "/", " ", SubsuperscriptBox["M", "X", "2"], " ", ")", " ", "/", " ", 
+       "(", "t", " ", "-", " ", SubsuperscriptBox["M", "X", "2"], ")"}], TraditionalForm]], 
+   "DisplayFormula"], Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[ScriptCapitalM]", "S"], " ", "=", " ", 
+       "-", " ", "[", " ", SubscriptBox[OverscriptBox["u", "_"], "4"], " ", "(", SubscriptBox["s", "R"], " ", 
+       SubscriptBox["P", "R"], " ", "+", " ", SubscriptBox["s", "L"], " ", SubscriptBox["P", "L"], ")", " ", 
+       SubscriptBox["u", "1"], " ", "]", " ", "[", " ", SubscriptBox[OverscriptBox["u", "_"], "2"], " ", "(", 
+       SubscriptBox["d", "S"], " ", "+", " ", "i", " ", SubscriptBox["d", "P"], " ", 
+       SuperscriptBox["\[Gamma]", "5"], ")", " ", SubscriptBox["v", "3"], " ", "]", " ", "/", " ", "(", "t", 
+       " ", "-", " ", SubsuperscriptBox["M", "S", "2"], ")", " ", ",", " ", " ", " ", " ", 
+       SubscriptBox["\[ScriptCapitalM]", "\[Gamma]"], " ", "=", " ", "-", " ", "(", "2", " ", "i", " ", "e", 
+       " ", "/", " ", "t", ")", " ", "[", " ", SubscriptBox[OverscriptBox["u", "_"], "4"], " ", 
+       SuperscriptBox["\[Sigma]", RowBox[{"\[Mu]", "\[Nu]"}]], " ", SubscriptBox["q", "\[Nu]"], " ", "(", 
+       SubscriptBox["t", "R"], " ", SubscriptBox["P", "R"], " ", "+", " ", SubscriptBox["t", "L"], " ", 
+       SubscriptBox["P", "L"], ")", " ", SubscriptBox["u", "1"], " ", "]", " ", "[", " ", 
+       SubscriptBox[OverscriptBox["u", "_"], "2"], " ", SubscriptBox["\[Gamma]", "\[Mu]"], " ", 
+       SubscriptBox["v", "3"], " ", "]"}], TraditionalForm]], "DisplayFormula"], 
+  Cell[TextData[{"The charged current has two diagrams. The lepton-number-conserving (LNC) one, ", 
+     Cell[BoxData[FormBox[RowBox[{"N", " ", "\[RightArrow]", " ", SuperscriptBox["\[ScriptL]", "-"], " ", 
+          SuperscriptBox["W", RowBox[{"+", "*"}]]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " with ", Cell[BoxData[FormBox[RowBox[{SuperscriptBox["W", RowBox[{"+", "*"}]], " ", "\[RightArrow]", 
+          " ", SuperscriptBox["\[ScriptL]", "+"], " ", "\[Nu]"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", exists for Dirac and Majorana HNLs and has the propagator ", 
+     Cell[BoxData[FormBox[RowBox[{"1", "/", "(", "v", " ", "-", " ", SubsuperscriptBox["M", "W", "2"], ")"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ". The lepton-number-violating (LNV) one, ", 
+     Cell[BoxData[FormBox[RowBox[{"N", " ", "\[RightArrow]", " ", SuperscriptBox["\[ScriptL]", "+"], " ", 
+          SuperscriptBox["W", RowBox[{"-", "*"}]]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " with ", Cell[BoxData[FormBox[RowBox[{SuperscriptBox["W", RowBox[{"-", "*"}]], " ", "\[RightArrow]", 
+          " ", SuperscriptBox["\[ScriptL]", "-"], " ", OverscriptBox["\[Nu]", "_"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", exists for Majorana HNLs only and has the propagator ", 
+     Cell[BoxData[FormBox[RowBox[{"1", "/", "(", "u", " ", "-", " ", SubsuperscriptBox["M", "W", "2"], ")"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ". Each differs from the neutral-current \
+diagrams by the exchange of two fermion lines, which gives a relative minus sign. After a Fierz rearrangement \
+they take the neutral-current form,"}], "Text"], 
+  Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[ScriptCapitalM]", "LNC"], " ", "=", " ", "+", " ", "(", 
+       SuperscriptBox["g", "2"], "/", "2", ")", " ", SubscriptBox["U", RowBox[{"\[ScriptL]", "i"}]], " ", 
+       SubsuperscriptBox["U", RowBox[{"\[ScriptL]", "j"}], "*"], " ", "[", " ", 
+       SubscriptBox[OverscriptBox["u", "_"], "4"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", 
+       SubscriptBox["P", "L"], " ", SubscriptBox["u", "1"], " ", "]", " ", "[", " ", 
+       SubscriptBox[OverscriptBox["u", "_"], "2"], " ", SubscriptBox["\[Gamma]", "\[Mu]"], " ", 
+       SubscriptBox["P", "L"], " ", SubscriptBox["v", "3"], " ", "]", " ", "/", " ", "(", "v", " ", "-", " ", 
+       SubsuperscriptBox["M", "W", "2"], ")", " ", ",", " ", " ", " ", " ", SubscriptBox["\[ScriptCapitalM]", 
+        "LNV"], " ", "=", " ", "-", " ", "(", SuperscriptBox["g", "2"], "/", "2", ")", " ", 
+       SubsuperscriptBox["U", RowBox[{"\[ScriptL]", "i"}], "*"], " ", 
+       SubscriptBox["U", RowBox[{"\[ScriptL]", "j"}]], " ", "[", " ", SubscriptBox[OverscriptBox["u", "_"], 
+        "4"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "R"], " ", 
+       SubscriptBox["u", "1"], " ", "]", " ", "[", " ", SubscriptBox[OverscriptBox["u", "_"], "2"], " ", 
+       SubscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", SubscriptBox["v", "3"], " ", "]", 
+       " ", "/", " ", "(", "u", " ", "-", " ", SubsuperscriptBox["M", "W", "2"], ")"}], TraditionalForm]], 
+   "DisplayFormula"], Cell[TextData[{"We check both rearrangements and the sign of the LNV term in Section 5. \
+The total amplitude is a linear combination ", 
+     Cell[BoxData[FormBox[RowBox[{"\[ScriptCapitalM]", " ", "=", " ", SubscriptBox["\[CapitalSigma]", "A"], 
+          " ", SubscriptBox["c", "A"], " ", SubscriptBox["b", "A"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " of ten structures. With N for the neutral line ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox[OverscriptBox["u", "_"], "4"], " ", "\[Ellipsis]", " ", 
+          SubscriptBox["u", "1"]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " and L for the charged line ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox[OverscriptBox["u", "_"], "2"], " ", "\[Ellipsis]", " ", 
+          SubscriptBox["v", "3"]}], TraditionalForm]], FormatType -> "TraditionalForm"], ", they are"}], 
+   "Text"], 
+  Cell[TextData[{"b1 = N[", Cell[BoxData[FormBox[RowBox[{SuperscriptBox["\[Gamma]", "\[Mu]"], " ", 
+          SubscriptBox["P", "L"]}], TraditionalForm]], FormatType -> "TraditionalForm"], "] L[", 
+     Cell[BoxData[FormBox[SubscriptBox["\[Gamma]", "\[Mu]"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "],   b2 = -N[", 
+     Cell[BoxData[FormBox[RowBox[{SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], "] L[", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[Gamma]", "\[Mu]"], " ", SuperscriptBox["\[Gamma]", "5"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], "],   b3 = N[", 
+     Cell[BoxData[FormBox[RowBox[{SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "R"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], "] L[", 
+     Cell[BoxData[FormBox[SubscriptBox["\[Gamma]", "\[Mu]"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "],   b4 = -N[", 
+     Cell[BoxData[FormBox[RowBox[{SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "R"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], "] L[", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[Gamma]", "\[Mu]"], " ", SuperscriptBox["\[Gamma]", "5"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], "],\nb5 = N[", 
+     Cell[BoxData[FormBox[SubscriptBox["P", "R"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     "] L[1],   b6 = N[", Cell[BoxData[FormBox[SubscriptBox["P", "R"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "] L[", Cell[BoxData[FormBox[SuperscriptBox["\[Gamma]", "5"], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], "],   b7 = N[", 
+     Cell[BoxData[FormBox[SubscriptBox["P", "L"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     "] L[1],   b8 = N[", Cell[BoxData[FormBox[SubscriptBox["P", "L"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "] L[", Cell[BoxData[FormBox[SuperscriptBox["\[Gamma]", "5"], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], "],\nb9 = i N[", 
+     Cell[BoxData[FormBox[RowBox[{SuperscriptBox["\[Sigma]", RowBox[{"\[Mu]", "\[Nu]"}]], " ", 
+          SubscriptBox["q", "\[Nu]"], " ", SubscriptBox["P", "R"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "] L[", Cell[BoxData[FormBox[SubscriptBox["\[Gamma]", "\[Mu]"], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], "],   b10 = i N[", 
+     Cell[BoxData[FormBox[RowBox[{SuperscriptBox["\[Sigma]", RowBox[{"\[Mu]", "\[Nu]"}]], " ", 
+          SubscriptBox["q", "\[Nu]"], " ", SubscriptBox["P", "L"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "] L[", Cell[BoxData[FormBox[SubscriptBox["\[Gamma]", "\[Mu]"], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], "]."}], "Text"], 
+  Cell[TextData[
+    {"The longitudinal term of the vector propagator reduces to b5 through b8 with the Dirac equation, ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["q", "\[Mu]"], " ", SubscriptBox[OverscriptBox["u", "_"], 
+           "4"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", "(", SubscriptBox["g", "L"], " ", 
+          SubscriptBox["P", "L"], " ", "+", " ", SubscriptBox["g", "R"], " ", SubscriptBox["P", "R"], ")", 
+          " ", SubscriptBox["u", "1"], " ", "=", " ", SubscriptBox[OverscriptBox["u", "_"], "4"], " ", "[", 
+          " ", "(", SubscriptBox["g", "L"], " ", SubscriptBox["m", "1"], " ", "-", " ", 
+          SubscriptBox["g", "R"], " ", SubscriptBox["m", "4"], ")", " ", SubscriptBox["P", "R"], " ", "+", 
+          " ", "(", SubscriptBox["g", "R"], " ", SubscriptBox["m", "1"], " ", "-", " ", 
+          SubscriptBox["g", "L"], " ", SubscriptBox["m", "4"], ")", " ", SubscriptBox["P", "L"], " ", "]", 
+          " ", SubscriptBox["u", "1"]}], TraditionalForm]], FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["q", "\[Nu]"], " ", SubscriptBox[OverscriptBox["u", "_"], 
+           "2"], " ", SuperscriptBox["\[Gamma]", "\[Nu]"], " ", "(", SubscriptBox["g", "V"], " ", "-", " ", 
+          SubscriptBox["g", "A"], " ", SuperscriptBox["\[Gamma]", "5"], ")", " ", SubscriptBox["v", "3"], 
+          " ", "=", " ", SubscriptBox["g", "V"], " ", "(", SubscriptBox["m", "2"], " ", "-", " ", 
+          SubscriptBox["m", "3"], ")", " ", SubscriptBox[OverscriptBox["u", "_"], "2"], " ", 
+          SubscriptBox["v", "3"], " ", "-", " ", SubscriptBox["g", "A"], " ", "(", SubscriptBox["m", "2"], 
+          " ", "+", " ", SubscriptBox["m", "3"], ")", " ", SubscriptBox[OverscriptBox["u", "_"], "2"], " ", 
+          SuperscriptBox["\[Gamma]", "5"], " ", SubscriptBox["v", "3"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     ". The functions below return the vector of effective couplings of each diagram. Vectors add."}], 
+   "Text"], Cell["basisNamesDecay = {\"VL.V\", \"VL.A\", \"VR.V\", \"VR.A\", \"SR.S\", \"SR.P\", \"SL.S\", \
+\"SL.P\", \"TR.V\", \"TL.V\"};\nvMan = m1^2 + m2^2 + m3^2 + m4^2 - t - u;\n\n(* vector mediator: neutral \
+couplings {gL, gR}, mass mX, lepton couplings {gV, gA}, gauge parameter xi (1 for the Z' and 0 for the Z in \
+DarkNews) *)\nvectorDecay[{gL_, gR_}, mX_, {gV_, gA_}, xi_ : 0] := 1/(t - mX^2) {gL gV, gL gA, gR gV, gR \
+gA,\n    -xi/mX^2 (gL m1 - gR m4) gV (m2 - m3), xi/mX^2 (gL m1 - gR m4) gA (m2 + m3),\n    -xi/mX^2 (gR m1 - \
+gL m4) gV (m2 - m3), xi/mX^2 (gR m1 - gL m4) gA (m2 + m3), 0, 0};\n(* scalar mediator: neutral couplings {sR, \
+sL}, mass mS, lepton couplings {dS, dP} *)\nscalarDecay[{sR_, sL_}, mS_, {dS_, dP_}] := -1/(t - mS^2) {0, 0, \
+0, 0, sR dS, I sR dP, sL dS, I sL dP, 0, 0};\n(* virtual photon: dipole couplings {tR, tL} \
+*)\ndipoleDecay[{tR_, tL_}] := -2 eQED/t {0, 0, 0, 0, 0, 0, 0, 0, tR, tL};\n(* W exchange: UU is the product \
+of the two mixing elements *)\nwLNC[UU_] := gW^2/2 UU/(vMan - MW^2) {1/2, 1/2, 0, 0, 0, 0, 0, 0, 0, \
+0};\nwLNV[UU_] := -gW^2/2 UU/(u - MW^2) {0, 0, 1/2, 1/2, 0, 0, 0, 0, 0, 0};\n\n(* Dirac and Majorana pairs \
+for real couplings *)\ndirac[g_] := {g, 0};\nmajoranaV[g_] := {g, -g}; majoranaS[s_] := {s, s}; \
+majoranaT[tt_] := {tt, -tt};", "Input"], Cell["3.2 Kinematics and kernel matrix", "Subsection"], 
+  Cell[TextData[{"The parent has spin four-vector ", Cell[BoxData[FormBox["S", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " = (0, 0, 0, 1) in its rest frame and the projector is ", 
+     Cell[BoxData[FormBox[RowBox[{"(", "1", " ", "+", " ", "h", " ", SuperscriptBox["\[Gamma]", "5"], " ", 
+          SubscriptBox["\[Gamma]", "\[Mu]"], " ", SuperscriptBox["S", "\[Mu]"], ")", "/", "2"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ". We keep ", 
+     Cell[BoxData[FormBox[RowBox[{"S", "\[CenterDot]", SubscriptBox["k", "3"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " (sk3), ", 
+     Cell[BoxData[FormBox[RowBox[{"S", "\[CenterDot]", SubscriptBox["k", "4"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " (sk4), and the Levi-Civita contraction ", 
+     Cell[BoxData[FormBox[RowBox[{"\[CurlyEpsilon]", "(", SubscriptBox["k", "1"], ",", " ", 
+          SubscriptBox["k", "3"], ",", " ", SubscriptBox["k", "4"], ",", " ", "S", ")"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " (epsS) as symbols."}], "Text"], 
+  Cell["FCClearScalarProducts[];\nSP[k1, k1] = m1^2; SP[k2, k2] = m2^2; SP[k3, k3] = m3^2; SP[k4, k4] = \
+m4^2;\nSP[k2, k3] = (t - m2^2 - m3^2)/2; SP[k2, k4] = (u - m2^2 - m4^2)/2; SP[k3, k4] = (vMan - m3^2 - \
+m4^2)/2;\nSP[k1, k2] = (m1^2 + m2^2 - vMan)/2; SP[k1, k3] = (m1^2 + m3^2 - u)/2; SP[k1, k4] = (m1^2 + m4^2 - \
+t)/2;\nSP[sv, sv] = -1; SP[sv, k1] = 0; SP[sv, k3] = sk3; SP[sv, k4] = sk4; SP[sv, k2] = -sk3 - sk4;\nproj = \
+(1 + h GA[5] . GS[sv])/2;\nqq = k2 + k3;\nneu[x_] := SpinorUBar[k4, m4] . x . proj . SpinorU[k1, \
+m1];\nlep[x_] := SpinorUBar[k2, m2] . x . SpinorV[k3, m3];\nbasisDecay = {\n   neu[GA[mu] . PL] lep[GA[mu]], \
+-neu[GA[mu] . PL] lep[GA[mu] . GA[5]],\n   neu[GA[mu] . PR] lep[GA[mu]], -neu[GA[mu] . PR] lep[GA[mu] . \
+GA[5]],\n   neu[PR] lep[1], neu[PR] lep[GA[5]], neu[PL] lep[1], neu[PL] lep[GA[5]],\n   I neu[sig[mu, qq] . \
+PR] lep[GA[mu]], I neu[sig[mu, qq] . PL] lep[GA[mu]]};\nbasisDecayC = ComplexConjugate[basisDecay] /. mu -> \
+nu;", "Input"], 
+  Cell[TextData[{"The kernel ", Cell[BoxData[FormBox[RowBox[{SubscriptBox["K", "AB"], " ", "=", " ", 
+          "\[CapitalSigma]", " ", SubscriptBox["b", "A"], " ", SubsuperscriptBox["b", "B", "*"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ", summed over the spins of the three daughters, \
+is Hermitian. Its imaginary part is proportional to epsS and contributes only when two effective couplings \
+have a relative phase."}], "Text"], Cell["traceDecay[x_] := Module[{y},\n   y = FermionSpinSum[x] // \
+DiracSimplify // Contract;\n   y = y /. k2 -> k1 - k3 - k4 // ExpandScalarProduct // EpsEvaluate;\n   y = y \
+/. Eps[a__] :> Signature[{a}] epsS /; Sort[{a}] === Sort[{Momentum[k1], Momentum[k3], Momentum[k4], \
+Momentum[sv]}];\n   Simplify[y /. h^2 -> 1]];\nKdecay = Module[{upper = Table[If[b >= a, \
+traceDecay[basisDecay[[a]] basisDecayC[[b]]], 0], {a, 10}, {b, 10}]},\n   Table[If[b >= a, upper[[a, b]], \
+upper[[b, a]] /. Complex[x_, y_] :> Complex[x, -y]], {a, 10}, {b, 10}]];\nmsqDecay[c_List] := \
+ComplexExpand[Re[c . Kdecay . Conjugate[c]]];\nGrid[Prepend[Table[{basisNamesDecay[[a]] <> \" x \" <> \
+basisNamesDecay[[a]], Kdecay[[a, a]]}, {a, 10}], {\"diagonal term\", \"K\"}], Alignment -> Left, Frame -> \
+All]", "Input"], Cell[TextData[{"In the rest frame of the parent, with ", 
+     Cell[BoxData[FormBox[SubscriptBox["c", "3"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " and ", Cell[BoxData[FormBox[SubscriptBox["c", "4"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " the cosines of the polar angles of ", 
+     Cell[BoxData[FormBox[SuperscriptBox["\[ScriptL]", "+"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[SubscriptBox["N", "j"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", and ", Cell[BoxData[FormBox[SubscriptBox["\[CurlyPhi]", "34"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " the azimuth of ", 
+     Cell[BoxData[FormBox[SubscriptBox["k", "4"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " about ", Cell[BoxData[FormBox[SubscriptBox["k", "3"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " measured from the plane of ", 
+     Cell[BoxData[FormBox["z", TraditionalForm]], FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[SubscriptBox["k", "3"], TraditionalForm]], FormatType -> "TraditionalForm"], " (the \
+variables of DarkNews), the spin products are given by restFrame. The sign of epsS is fixed by the \
+explicit-spinor check of Section 5."}], "Text"], Cell["restFrame = {sk3 -> -k3cm c3, sk4 -> -k4cm c4, epsS -> \
+-m1 k3cm k4cm Sqrt[1 - c3^2] Sqrt[1 - c34^2] Sin[phi34]};\nangleRules = {c4 -> c3 c34 - Sqrt[1 - c3^2] Sqrt[1 \
+- c34^2] Cos[phi34]};\nmomentumRules = {c34 -> (t + u - m2^2 - m1^2 + 2 E3cm E4cm)/(2 k3cm k4cm)} /. {E3cm -> \
+(m1^2 + m3^2 - u)/(2 m1), E4cm -> (m1^2 + m4^2 - t)/(2 m1)};\ncmMomenta = {k3cm -> Sqrt[kallen[m1^2, u, \
+m3^2]]/(2 m1), k4cm -> Sqrt[kallen[m1^2, t, m4^2]]/(2 m1)};", "Input"], 
+  Cell["The differential rate is", "Text"], 
+  Cell[BoxData[FormBox[RowBox[{"d", "\[CapitalGamma]", " ", "/", " ", "(", "dt", " ", "du", " ", 
+       SubscriptBox["dc", "3"], " ", "d", SubscriptBox["\[CurlyPhi]", "34"], ")", " ", "=", " ", 
+       "\[CapitalSigma]", "|", "\[ScriptCapitalM]", SuperscriptBox["|", "2"], " ", "/", " ", "(", " ", "2", 
+       " ", SubscriptBox["m", "1"], " ", "\[CenterDot]", " ", "32", " ", SubsuperscriptBox["m", "1", "2"], 
+       " ", "(", "2", "\[Pi]", SuperscriptBox[")", "4"], " ", ")", " ", ",", " ", " ", " ", " ", " ", " ", 
+       "d", "\[CapitalGamma]", " ", "/", " ", "(", "dt", " ", "du", ")", " ", "=", " ", "\[CapitalSigma]", 
+       "|", "\[ScriptCapitalM]", SuperscriptBox["|", "2"], " ", SubscriptBox["|", RowBox[{"h", "=", "0"}]], 
+       " ", "/", " ", "(", " ", "256", " ", SuperscriptBox["\[Pi]", "3"], " ", 
+       SubsuperscriptBox["m", "1", "3"], " ", ")"}], TraditionalForm]], "DisplayFormula"], 
+  Cell[TextData[{"where the second form is integrated over the angles, which removes all terms linear in ", 
+     Cell[BoxData[FormBox["h", TraditionalForm]], FormatType -> "TraditionalForm"], "."}], "Text"], 
+  Cell["dGamma4[msq_] := msq/(2 m1 32 m1^2 (2 Pi)^4);\ndGammadtdu[msq_] := (msq /. {h -> 0, epsS -> 0})/(256 \
+Pi^3 m1^3);\n(* limits of u at fixed t *)\nuLimits = Module[{e2 = (t - m3^2 + m2^2)/(2 Sqrt[t]), e4 = (m1^2 - \
+t - m4^2)/(2 Sqrt[t]), p2s, p4s},\n   p2s = Sqrt[e2^2 - m2^2]; p4s = Sqrt[e4^2 - m4^2];\n   {(e2 + e4)^2 - \
+(p2s + p4s)^2, (e2 + e4)^2 - (p2s - p4s)^2}];", "Input"], Cell["3.3 Dirac and Majorana matrix elements", 
+   "Subsection"], Cell[TextData[{"We assemble the effective couplings for a Dirac and a Majorana HNL with the \
+DarkNews symbols. CC1 and CC2 are the mixing products of the LNC and LNV diagrams. In our discussion, we \
+assume that the couplings are real and positive in the sense of Section 1, i.e., Cih is the coefficient of ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["Z", "\[Mu]"], " ", SubscriptBox[OverscriptBox["N", "_"], 
+           "j"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", 
+          SubscriptBox["N", "i"]}], TraditionalForm]], FormatType -> "TraditionalForm"], " and CC1 = ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["U", RowBox[{"\[ScriptL]", "i"}]], " ", 
+          SubsuperscriptBox["U", RowBox[{"\[ScriptL]", "j"}], "*"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "."}], "Text"], Cell["cDecay[\"dirac\"] = <|\n   \"NC\" -> \
+vectorDecay[dirac[Cih], MZBOSON, {Cv, Ca}, xi], \"KinMix\" -> vectorDecay[dirac[Dih], MZPRIME, {Dv, Da}, \
+xi],\n   \"Scalar\" -> scalarDecay[dirac[Sih], MSCALAR, {Ds, Dp}], \"TMM\" -> dipoleDecay[dirac[Tih]], \"CC\" \
+-> wLNC[CC1]|>;\ncDecay[\"majorana\"] = <|\n   \"NC\" -> vectorDecay[majoranaV[Cih], MZBOSON, {Cv, Ca}, xi], \
+\"KinMix\" -> vectorDecay[majoranaV[Dih], MZPRIME, {Dv, Da}, xi],\n   \"Scalar\" -> \
+scalarDecay[majoranaS[Sih], MSCALAR, {Ds, Dp}], \"TMM\" -> dipoleDecay[majoranaT[Tih]], \"CC\" -> wLNC[CC1] + \
+wLNV[CC2]|>;\nsqrD[a_] := Simplify[msqDecay[a]];\ninterD[a_, b_] := Simplify[ComplexExpand[Re[a . Kdecay . \
+Conjugate[b] + b . Kdecay . Conjugate[a]]]];\ntermsDecay[type_] := termsDecay[type] = With[{c = cDecay[type] \
+/. xi -> 0},\n   <|\"CC_SQR\" -> sqrD[c[\"CC\"]], \"NC_SQR\" -> sqrD[c[\"NC\"]], \"KinMix_SQR\" -> \
+sqrD[c[\"KinMix\"]], \"Scalar_SQR\" -> sqrD[c[\"Scalar\"]], \"TMM_SQR\" -> sqrD[c[\"TMM\"]],\n    \
+\"CC_NC_inter\" -> interD[c[\"CC\"], c[\"NC\"]], \"CC_KinMix_inter\" -> interD[c[\"CC\"], c[\"KinMix\"]], \
+\"KinMix_NC_inter\" -> interD[c[\"KinMix\"], c[\"NC\"]],\n    \"Scalar_NC_inter\" -> interD[c[\"Scalar\"], \
+c[\"NC\"]], \"KinMix_Scalar_inter\" -> interD[c[\"KinMix\"], c[\"Scalar\"]], \"CC_Scalar_inter\" -> \
+interD[c[\"CC\"], c[\"Scalar\"]],\n    \"TMM_NC_inter\" -> interD[c[\"TMM\"], c[\"NC\"]], \
+\"TMM_KinMix_inter\" -> interD[c[\"TMM\"], c[\"KinMix\"]], \"Scalar_TMM_inter\" -> interD[c[\"Scalar\"], \
+c[\"TMM\"]], \"CC_TMM_inter\" -> interD[c[\"CC\"], c[\"TMM\"]]|>];\nColumn[KeyValueMap[Row[{#1, \":  \", #2}] \
+&, KeyTake[termsDecay[\"dirac\"], {\"NC_SQR\", \"Scalar_SQR\", \"TMM_SQR\", \"TMM_NC_inter\"}]], Dividers -> \
+Center, Spacings -> 1]", "Input"], 
+  Cell[TextData[{"The terms above use \[Xi] = 0. DarkNews keeps \[Xi] = 1 for the ", 
+     Cell[BoxData[FormBox[RowBox[{"Z", "'"}], TraditionalForm]], FormatType -> "TraditionalForm"], ", through \
+the effective couplings of vectorDecay. The complete lists termsDecay[\"dirac\"] and termsDecay[\"majorana\"] \
+are exported in Section 6. They compare with decay_rates.py (DarkNews 1.0) as follows."}], "Text"], 
+  Cell["i) NC_SQR, KinMix_SQR, KinMix_NC_inter, Scalar_SQR, Scalar_NC_inter, KinMix_Scalar_inter, and, for a \
+massless daughter, TMM_SQR agree numerically for Dirac and Majorana HNLs. CC_SQR agrees for Dirac HNLs.", 
+   "Text"], Cell[TextData[{"ii) CC_NC_inter and CC_KinMix_inter for Dirac HNLs agree in magnitude and have \
+the opposite sign for the same values of Cih, Dih, and CC1. DarkNews defines c_aj[\[Alpha], i] \[TildeEqual] \
+", Cell[BoxData[FormBox[RowBox[{"-", "(", "g", "/", SubscriptBox["2c", "W"], ")", " ", 
+          SubscriptBox["U", RowBox[{"\[Alpha]", "i"}]]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and d_aj[\[Alpha], i] \[TildeEqual] ", 
+     Cell[BoxData[FormBox[RowBox[{"-", SubscriptBox["g", "D"], " ", SubscriptBox["U", 
+           RowBox[{"\[Alpha]", "i"}]], " ", SubsuperscriptBox["U", "Di", "2"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", i.e., with a minus sign relative to the mixing element that enters \
+the charged current, and its interference terms carry the compensating sign."}], "Text"], 
+  Cell[TextData[{"iii) Four items are not reproduced. The Majorana charged-current terms of DarkNews do not \
+have the LNV structure derived here. CC_Scalar_inter in DarkNews is proportional to ", 
+     Cell[BoxData[FormBox[SubscriptBox["m", "4"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", which corresponds to the scalar vertex ", 
+     Cell[BoxData[FormBox[SubscriptBox["P", "L"], TraditionalForm]], FormatType -> "TraditionalForm"], ". The \
+Majorana TMM_SQR in DarkNews lacks the mass-insertion term for a massive daughter. The interference terms of \
+the dipole with the vector and scalar diagrams, TMM_NC_inter, TMM_KinMix_inter, Scalar_TMM_inter, and \
+CC_TMM_inter, are set to zero in DarkNews. They do not vanish for real couplings."}], "Text"], 
+  Cell["3.4 Total rates for massless daughters", "Subsection"], 
+  Cell[TextData[{"For massless final states and momentum-independent effective couplings (the contact limit, \
+where each propagator is replaced by ", 
+     Cell[BoxData[FormBox[RowBox[{"-", "1", "/", SuperscriptBox["M", "2"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     "), the integral of the kernel over the Dalitz plot is elementary. The total rate is ", 
+     Cell[BoxData[FormBox[RowBox[{"\[CapitalGamma]", " ", "=", " ", "c", " ", "\[CenterDot]", " ", 
+          SubscriptBox["K", "int"], " ", "\[CenterDot]", " ", SuperscriptBox["c", "*"], " ", "/", " ", "(", 
+          "256", " ", SuperscriptBox["\[Pi]", "3"], " ", SubsuperscriptBox["m", "1", "3"], ")"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], " with the matrix below. The dipole entries are \
+not included, since the photon propagator is not a contact interaction."}], "Text"], 
+  Cell["Kint = Table[Integrate[Integrate[Kdecay[[a, b]] /. {h -> 0, epsS -> 0, m2 -> 0, m3 -> 0, m4 -> 0}, \
+{u, 0, m1^2 - t}], {t, 0, m1^2}], {a, 8}, {b, 8}];\ncontactRate[c_List] := ComplexExpand[Re[c[[1 ;; 8]] . \
+Kint . Conjugate[c[[1 ;; 8]]]]]/(256 Pi^3 m1^3);\n(* effective couplings in the contact limit: all invariants \
+and masses are neglected against the mediator masses *)\ncontactLimit[c_List] := c /. {t -> 0, u -> 0} /. {m1 \
+-> 0, m2 -> 0, m3 -> 0, m4 -> 0};\nKint // MatrixForm", "Input"], 
+  Cell["4. Decays to three neutral leptons: N \[RightArrow] N N N", "Section"], 
+  Cell[TextData[{"We now turn to the case where all final states are neutral leptons, ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "1"], " ", "\[RightArrow]", " ", SubscriptBox["N", "a"], 
+          " ", SubscriptBox["N", "b"], " ", SubscriptBox["N", "c"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", through the exchange of a vector ", 
+     Cell[BoxData[FormBox["X", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " with the Hermitian coupling matrix ", Cell[BoxData[FormBox[SubscriptBox["G", "ab"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " of Section 1 (", 
+     Cell[BoxData[FormBox[RowBox[{"G", " ", "=", " ", "C"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " for the ", Cell[BoxData[FormBox["Z", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[RowBox[{"G", " ", "=", " ", "D"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " for the ", 
+     Cell[BoxData[FormBox[RowBox[{"Z", "'"}], TraditionalForm]], FormatType -> "TraditionalForm"], "). We \
+leave scalar exchange in this channel to future work, since its exchange diagrams generate tensor structures \
+outside the basis of Section 3. We assign the momenta as ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "a"], "(", SubscriptBox["k", "4"], ")"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "b"], "(", SubscriptBox["k", "2"], ")"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ", and ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "c"], "(", SubscriptBox["k", "3"], ")"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ", so that the amplitudes are combinations of \
+the basis of Section 3 and the kernel Kdecay applies without change. The relevant combinations are the chiral \
+products below, where the first letter is the chirality of the line ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox[OverscriptBox["u", "_"], "4"], " ", "\[Ellipsis]", " ", 
+          SubscriptBox["u", "1"]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " and the second that of ", Cell[BoxData[FormBox[RowBox[{SubscriptBox[OverscriptBox["u", "_"], "2"], 
+          " ", "\[Ellipsis]", " ", SubscriptBox["v", "3"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "."}], "Text"], Cell["vLL = {1, 1, 0, 0, 0, 0, 0, 0, 0, 0}/2; vLR = \
+{1, -1, 0, 0, 0, 0, 0, 0, 0, 0}/2; vRL = {0, 0, 1, 1, 0, 0, 0, 0, 0, 0}/2; vRR = {0, 0, 1, -1, 0, 0, 0, 0, 0, \
+0}/2;\nsRR = {0, 0, 0, 0, 1, 1, 0, 0, 0, 0}/2; sRL = {0, 0, 0, 0, 1, -1, 0, 0, 0, 0}/2; sLR = {0, 0, 0, 0, 0, \
+0, 1, 1, 0, 0}/2; sLL = {0, 0, 0, 0, 0, 0, 1, -1, 0, 0}/2;", "Input"], Cell["4.1 Dirac", "Subsection"], 
+  Cell[TextData[{"For Dirac neutral leptons the final state is ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "a"], "(", SubscriptBox["k", "4"], ")", " ", 
+          SubscriptBox["N", "b"], "(", SubscriptBox["k", "2"], ")", " ", 
+          SubscriptBox[OverscriptBox["N", "_"], "c"], "(", SubscriptBox["k", "3"], ")"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     ". There are two diagrams, related by the exchange of the two fermions ", 
+     Cell[BoxData[FormBox["a", TraditionalForm]], FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox["b", TraditionalForm]], FormatType -> "TraditionalForm"], ". The exchange gives a \
+minus sign and the Fierz identity for two left-handed currents gives another. The amplitude is a single \
+structure,"}], "Text"], 
+  Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[ScriptCapitalM]", "D"], " ", "=", " ", "[", " ", 
+       SubscriptBox["G", "a1"], " ", SubscriptBox["G", "bc"], " ", "/", " ", "(", "t", " ", "-", " ", 
+       SubsuperscriptBox["M", "X", "2"], ")", " ", "+", " ", SubscriptBox["G", "b1"], " ", 
+       SubscriptBox["G", "ac"], " ", "/", " ", "(", "v", " ", "-", " ", SubsuperscriptBox["M", "X", "2"], 
+       ")", " ", "]", " ", "[", " ", SubscriptBox[OverscriptBox["u", "_"], "4"], " ", 
+       SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", SubscriptBox["u", "1"], " ", 
+       "]", " ", "[", " ", SubscriptBox[OverscriptBox["u", "_"], "2"], " ", 
+       SubscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", SubscriptBox["v", "3"], " ", 
+       "]"}], TraditionalForm]], "DisplayFormula"], 
+  Cell[TextData[{"summed over the mediators ", Cell[BoxData[FormBox["X", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ". If ", 
+     Cell[BoxData[FormBox[RowBox[{"a", " ", "=", " ", "b"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " the rate carries a symmetry factor 1/2."}], "Text"], 
+  Cell["nnnDirac[{Ga1_, Gbc_, Gb1_, Gac_}, mX_] := (Ga1 Gbc/(t - mX^2) + Gb1 Gac/(vMan - mX^2)) vLL;", 
+   "Input"], Cell["4.2 Majorana", "Subsection"], 
+  Cell[TextData[{"For Majorana neutral leptons there are three diagrams, one for each daughter attached to \
+the parent line. With the vertex ", 
+     Cell[BoxData[FormBox[RowBox[{SuperscriptBox["\[Gamma]", "\[Mu]"], " ", "(", SubscriptBox["G", "xy"], 
+          " ", SubscriptBox["P", "L"], " ", "-", " ", SubsuperscriptBox["G", "xy", "*"], " ", 
+          SubscriptBox["P", "R"], ")"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " for the fermion flow ", Cell[BoxData[FormBox[RowBox[{"y", " ", "\[RightArrow]", " ", "x"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], " and the cyclic assignment of the pairs, ", 
+     Cell[BoxData[FormBox[RowBox[{"(", "b", ",", " ", "c", ")"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", ", Cell[BoxData[FormBox[RowBox[{"(", "c", ",", " ", "a", ")"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ", and ", 
+     Cell[BoxData[FormBox[RowBox[{"(", "a", ",", " ", "b", ")"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", the sum"}], "Text"], 
+  Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[ScriptCapitalM]", "M"], " ", "=", " ", "[", 
+       SubscriptBox[OverscriptBox["u", "_"], "a"], " ", SubscriptBox["\[CapitalGamma]", "a1"], " ", 
+       SubscriptBox["u", "1"], "]", "[", SubscriptBox[OverscriptBox["u", "_"], "b"], " ", 
+       SubscriptBox["\[CapitalGamma]", "bc"], " ", SubscriptBox["v", "c"], "]", " ", "/", " ", "(", "t", " ", 
+       "-", " ", SubsuperscriptBox["M", "X", "2"], ")", " ", "+", " ", "[", 
+       SubscriptBox[OverscriptBox["u", "_"], "b"], " ", SubscriptBox["\[CapitalGamma]", "b1"], " ", 
+       SubscriptBox["u", "1"], "]", "[", SubscriptBox[OverscriptBox["u", "_"], "c"], " ", 
+       SubscriptBox["\[CapitalGamma]", "ca"], " ", SubscriptBox["v", "a"], "]", " ", "/", " ", "(", "v", " ", 
+       "-", " ", SubsuperscriptBox["M", "X", "2"], ")", " ", "+", " ", "[", 
+       SubscriptBox[OverscriptBox["u", "_"], "c"], " ", SubscriptBox["\[CapitalGamma]", "c1"], " ", 
+       SubscriptBox["u", "1"], "]", "[", SubscriptBox[OverscriptBox["u", "_"], "a"], " ", 
+       SubscriptBox["\[CapitalGamma]", "ab"], " ", SubscriptBox["v", "b"], "]", " ", "/", " ", "(", "u", " ", 
+       "-", " ", SubsuperscriptBox["M", "X", "2"], ")"}], TraditionalForm]], "DisplayFormula"], 
+  Cell[TextData[
+    {"is antisymmetric under the exchange of any two daughters, as required. The charge-conjugation identity \
+", Cell[BoxData[FormBox[RowBox[{SubscriptBox[OverscriptBox["u", "_"], "x"], " ", "\[CapitalGamma]", " ", 
+          SubscriptBox["v", "y"], " ", "=", " ", "-", SubscriptBox[OverscriptBox["u", "_"], "y"], " ", "C", 
+          " ", SuperscriptBox["\[CapitalGamma]", "T"], " ", SuperscriptBox["C", RowBox[{"-", "1"}]], " ", 
+          SubscriptBox["v", "x"]}], TraditionalForm]], FormatType -> "TraditionalForm"], " and the Fierz \
+identities reduce the second and third terms to the basis of Section 3. Opposite chiralities on the two lines \
+turn into scalar structures. The result is"}], "Text"], Cell["nnnMajorana[{Ga1_, Gb1_, Gc1_, Gbc_, Gca_, \
+Gab_}, mX_] := Module[{cj = Conjugate},\n   (Ga1 Gbc vLL - Ga1 cj[Gbc] vLR - cj[Ga1] Gbc vRL + cj[Ga1] \
+cj[Gbc] vRR)/(t - mX^2) +\n    (Gb1 cj[Gca] vLL + cj[Gb1] Gca vRR + 2 Gb1 Gca sLR + 2 cj[Gb1] cj[Gca] \
+sRL)/(vMan - mX^2) +\n    (-Gc1 Gab vLR - cj[Gc1] cj[Gab] vRL + 2 Gc1 cj[Gab] sLR + 2 cj[Gc1] Gab sRL)/(u - \
+mX^2)];", "Input"], Cell[TextData[{"The rate carries a symmetry factor ", 
+     Cell[BoxData[FormBox[RowBox[{"1", "/", "n", "!"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " for ", Cell[BoxData[FormBox["n", TraditionalForm]], FormatType -> "TraditionalForm"], " identical \
+daughters. The Dirac amplitude is the part of the Majorana one that is proportional to vLL, with ", 
+     Cell[BoxData[FormBox[RowBox[{SubsuperscriptBox["G", "ca", "*"], " ", "=", " ", 
+          SubscriptBox["G", "ac"]}], TraditionalForm]], FormatType -> "TraditionalForm"], ". We verify both \
+reductions against a direct evaluation of the diagrams with explicit spinors in Section 5."}], "Text"], 
+  Cell["4.3 Rates to light neutrinos and index sums", "Subsection"], 
+  Cell[TextData[{"For massless daughters in the contact limit, the functions below return the partial width \
+of one channel. For ", Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "h"], " ", "\[RightArrow]", " ", 
+          "\[Nu]", " ", "\[Nu]", " ", "\[Nu]"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " the daughters are not observed. We sum over the light mass eigenstates ", 
+     Cell[BoxData[FormBox["i", TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox["j", TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox["k", TraditionalForm]], FormatType -> "TraditionalForm"], " = 1, 2, 3 and divide by \
+the symmetry factor, which is equivalent to an unrestricted sum divided by 2 (Dirac, two identical fermions) \
+or by 6 (Majorana). As in Section 1, the sum can be taken in any basis of the degenerate light states. The \
+coupling matrices must be the full ones of Section 1: in DarkNews these are c_ij and d_ij of the three-portal \
+model, which include the light-light entries ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["C", "jk"], " ", "\[TildeEqual]", " ", "(", "g", "/", 
+          SubscriptBox["2c", "W"], ")", " ", SubscriptBox["\[Delta]", "jk"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "."}], "Text"], Cell["(* G is a list of {coupling matrix, mediator \
+mass}, h the index of the parent, light the list of daughter indices *)\ngammaNNN[\"dirac\", G_List, hh_, \
+light_List] := 1/2 Sum[\n    contactRate[contactLimit[Sum[nnnDirac[{g[[1, a, hh]], g[[1, b, c]], g[[1, b, \
+hh]], g[[1, a, c]]}, g[[2]]], {g, G}]]],\n    {a, light}, {b, light}, {c, light}];\ngammaNNN[\"majorana\", \
+G_List, hh_, light_List] := 1/6 Sum[\n    contactRate[contactLimit[Sum[nnnMajorana[{g[[1, a, hh]], g[[1, b, \
+hh]], g[[1, c, hh]], g[[1, b, c]], g[[1, c, a]], g[[1, a, b]]}, g[[2]]], {g, G}]]],\n    {a, light}, {b, \
+light}, {c, light}];", "Input"], Cell[TextData[{"As an example, and as a check, we take the Standard Model ", 
+     Cell[BoxData[FormBox["Z", TraditionalForm]], FormatType -> "TraditionalForm"], " with small mixings ", 
+     Cell[BoxData[FormBox[SubscriptBox["U", "1"], TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[SubscriptBox["U", "2"], TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[SubscriptBox["U", "3"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " of the HNL (index 4) with the three light states, to leading order in the mixing. We must recover ", 
+     Cell[BoxData[FormBox[RowBox[{"\[CapitalGamma]", "(", "N", " ", "\[RightArrow]", " ", "\[Nu]", " ", 
+          "\[Nu]", " ", OverscriptBox["\[Nu]", "_"], ")", " ", "=", " ", SubsuperscriptBox["G", "F", "2"], 
+          " ", SubsuperscriptBox["m", "N", "5"], " ", "\[CapitalSigma]", "|", "U", SuperscriptBox["|", "2"], 
+          " ", "/", " ", "192", " ", SuperscriptBox["\[Pi]", "3"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     " for a Dirac HNL and twice that for a Majorana HNL. Both outputs are zero."}], "Text"], 
+  Cell["Module[{cSM, gz = Sqrt[Sqrt[2] GF] MZ, ref = GF^2 m1^5 (U1^2 + U2^2 + U3^2)/(192 Pi^3)},\n cSM = gz \
+{{1, 0, 0, U1}, {0, 1, 0, U2}, {0, 0, 1, U3}, {U1, U2, U3, 0}};\n Simplify[{gammaNNN[\"dirac\", {{cSM, MZ}}, \
+4, {1, 2, 3}] - ref, gammaNNN[\"majorana\", {{cSM, MZ}}, 4, {1, 2, 3}] - 2 ref}, Assumptions -> {GF > 0, MZ > \
+0}]]", "Input"], Cell[TextData[{"With a ", Cell[BoxData[FormBox[RowBox[{"Z", "'"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", the two mediators interfere. The example below adds ", 
+     Cell[BoxData[FormBox[SubscriptBox["D", "ab"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " of Section 1 for a single dark flavor, ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["D", "i4"], " ", "=", " ", "-", SubscriptBox["g", "D"], " ", 
+          SubscriptBox["U", "i"]}], TraditionalForm]], FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["D", "ij"], " ", "=", " ", SubscriptBox["g", "D"], " ", 
+          SubscriptBox["U", "i"], " ", SubscriptBox["U", "j"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " to leading order, which follow from unitarity for ", 
+     Cell[BoxData[FormBox[SubscriptBox["U", "D4"], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " \[TildeEqual] 1. Relative to the ", Cell[BoxData[FormBox["Z", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " term, the interference is of order ", 
+     Cell[BoxData[FormBox[RowBox[{SuperscriptBox["U", "2"], " ", SubsuperscriptBox["g", "D", "2"], " ", "/", 
+          " ", SubscriptBox["G", "F"], " ", SubsuperscriptBox["m", RowBox[{"Z", "'"}], "2"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], " and the ", 
+     Cell[BoxData[FormBox[RowBox[{"Z", "'"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " term is of order ", Cell[BoxData[FormBox[RowBox[{"(", SuperscriptBox["U", "2"], " ", 
+          SubsuperscriptBox["g", "D", "2"], " ", "/", " ", SubscriptBox["G", "F"], " ", 
+          SubsuperscriptBox["m", RowBox[{"Z", "'"}], "2"], SuperscriptBox[")", "2"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "."}], "Text"], Cell["Module[{cSM, dBSM, gz = Sqrt[Sqrt[2] GF] MZ, us \
+= {U1, U2, U3}},\n cSM = gz {{1, 0, 0, U1}, {0, 1, 0, U2}, {0, 0, 1, U3}, {U1, U2, U3, 0}};\n dBSM = gD \
+ArrayFlatten[{{Outer[Times, us, us], -Transpose[{us}]}, {-{us}, {{1}}}}];\n Simplify[gammaNNN[\"dirac\", \
+{{cSM, MZ}, {dBSM, mZp}}, 4, {1, 2, 3}], Assumptions -> {GF > 0, MZ > 0, mZp > 0}]]", "Input"], 
+  Cell["5. Checks", "Section"], Cell["5.1 Explicit spinors", "Subsection"], 
+  Cell[TextData[{"We evaluate the ten basis amplitudes with explicit spinors at a phase-space point and \
+compare the spin-summed products with Kdecay. The spinors have spin projection \[PlusMinus]1/2 along ", 
+     Cell[BoxData[FormBox["z", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " in the rest frame of each particle, and ", 
+     Cell[BoxData[FormBox[RowBox[{"v", " ", "=", " ", "i", " ", SuperscriptBox["\[Gamma]", "2"], " ", 
+          SuperscriptBox["u", "*"]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ". The function point returns (", Cell[BoxData[FormBox[SubscriptBox["k", "2"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", ", Cell[BoxData[FormBox[SubscriptBox["k", "3"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", ", Cell[BoxData[FormBox[SubscriptBox["k", "4"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ") for given invariants and angles."}], "Text"], 
+  Cell["xi2[1] = {1, 0}; xi2[-1] = {0, 1};\nsdot[q_] := Sum[PauliMatrix[i] q[[i + 1]], {i, 3}];\nuS[q_, m_, \
+s_] := Join[(q[[1]] + m) xi2[s] - sdot[q] . xi2[s], (q[[1]] + m) xi2[s] + sdot[q] . xi2[s]]/Sqrt[2 (q[[1]] + \
+m)];\nvS[q_, m_, s_] := I gam[2] . Conjugate[uS[q, m, s]];\nbarN[w_] := Conjugate[w] . gam[0];\npoint[{M1_, \
+M2_, M3_, M4_}, tt_, uu_, th3_, ph34_] := Module[{e3, e4, q3, q4, cc34, ss34, kk3, kk4},\n   e3 = (M1^2 + \
+M3^2 - uu)/(2 M1); e4 = (M1^2 + M4^2 - tt)/(2 M1);\n   q3 = Sqrt[kallen[M1^2, uu, M3^2]]/(2 M1); q4 = \
+Sqrt[kallen[M1^2, tt, M4^2]]/(2 M1);\n   cc34 = (tt + uu - M2^2 - M1^2 + 2 e3 e4)/(2 q3 q4); ss34 = Sqrt[1 - \
+cc34^2];\n   kk3 = {e3, q3 Sin[th3], 0, q3 Cos[th3]};\n   kk4 = {e4, q4 (Cos[th3] ss34 Cos[ph34] + Sin[th3] \
+cc34), q4 ss34 Sin[ph34], q4 (-Sin[th3] ss34 Cos[ph34] + Cos[th3] cc34)};\n   {{M1, 0, 0, 0} - kk3 - kk4, \
+kk3, kk4}];\n(* the ten basis amplitudes for parent spin hh and daughter spins s2, s3, s4 \
+*)\nbasisNumeric[ms_, {kk2_, kk3_, kk4_}][hh_, s2_, s3_, s4_] := Module[{u1 = uS[{ms[[1]], 0, 0, 0}, ms[[1]], \
+hh], ub2 = barN[uS[kk2, ms[[2]], s2]], v3 = vS[kk3, ms[[3]], s3], ub4 = barN[uS[kk4, ms[[4]], s4]], nv, lv, \
+qv = kk2 + kk3},\n   nv[x_] := ub4 . x . u1; lv[x_] := ub2 . x . v3;\n   {con[Table[nv[gam[m] . pl], {m, 0, \
+3}], Table[lv[gam[m]], {m, 0, 3}]], -con[Table[nv[gam[m] . pl], {m, 0, 3}], Table[lv[gam[m] . gam5], {m, 0, \
+3}]],\n    con[Table[nv[gam[m] . pr], {m, 0, 3}], Table[lv[gam[m]], {m, 0, 3}]], -con[Table[nv[gam[m] . pr], \
+{m, 0, 3}], Table[lv[gam[m] . gam5], {m, 0, 3}]],\n    nv[pr] lv[one], nv[pr] lv[gam5], nv[pl] lv[one], \
+nv[pl] lv[gam5],\n    I con[Table[nv[sigq[m, qv] . pr], {m, 0, 3}], Table[lv[gam[m]], {m, 0, 3}]], I \
+con[Table[nv[sigq[m, qv] . pl], {m, 0, 3}], Table[lv[gam[m]], {m, 0, 3}]]}];\nnumericRules[ms_, tt_, uu_, \
+{kk2_, kk3_, kk4_}] := {m1 -> ms[[1]], m2 -> ms[[2]], m3 -> ms[[3]], m4 -> ms[[4]], t -> tt, u -> uu,\n   sk3 \
+-> -kk3[[4]], sk4 -> -kk4[[4]], epsS -> -ms[[1]] Cross[kk3[[2 ;; 4]], kk4[[2 ;; 4]]][[3]]};\nspins = \
+Flatten[Table[{s2, s3, s4}, {s2, {-1, 1}}, {s3, {-1, 1}}, {s4, {-1, 1}}], 2];", "Input"], 
+  Cell["The output is the largest deviation over the 100 entries of the kernel for each parent helicity, at a \
+point with four different masses.", "Text"], Cell["msTest = {1.3, 0.11, 0.25, 0.4}; ttTest = 0.5; uuTest = \
+0.62; momTest = point[msTest, ttTest, uuTest, 0.7, 1.9];\nTable[Max[Abs[Sum[With[{a = basisNumeric[msTest, \
+momTest][hh, Sequence @@ s]}, Outer[Times, a, Conjugate[a]]], {s, spins}] - (Kdecay /. h -> hh /. \
+numericRules[msTest, ttTest, uuTest, momTest])]], {hh, {-1, 1}}]", "Input"], 
+  Cell["5.2 Longitudinal terms and the W diagrams", "Subsection"], 
+  Cell[TextData[{"We compare, for each spin configuration, i) the vector-exchange amplitude with the full \
+propagator (\[Xi] = 1) and axial couplings on both lines with the effective couplings of vectorDecay, ii) the \
+LNC ", Cell[BoxData[FormBox["W", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " diagram in its original form, ", 
+     Cell[BoxData[FormBox[RowBox[{"[", SubscriptBox[OverscriptBox["u", "_"], "2"], " ", 
+          SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", SubscriptBox["u", "1"], "]", 
+          "[", SubscriptBox[OverscriptBox["u", "_"], "4"], " ", SubscriptBox["\[Gamma]", "\[Mu]"], " ", 
+          SubscriptBox["P", "L"], " ", SubscriptBox["v", "3"], "]"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", with ", Cell[BoxData[FormBox["-", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "vLL, and iii) the LNV ", 
+     Cell[BoxData[FormBox["W", TraditionalForm]], FormatType -> "TraditionalForm"], " diagram, ", 
+     Cell[BoxData[FormBox[RowBox[{"[", SubscriptBox[OverscriptBox["v", "_"], "1"], " ", 
+          SuperscriptBox["\[Gamma]", "\[Mu]"], " ", SubscriptBox["P", "L"], " ", SubscriptBox["v", "3"], "]", 
+          "[", SubscriptBox[OverscriptBox["u", "_"], "2"], " ", SubscriptBox["\[Gamma]", "\[Mu]"], " ", 
+          SubscriptBox["P", "L"], " ", SubscriptBox["v", "4"], "]"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", with ", Cell[BoxData[FormBox["-", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], "vRL. The three outputs are the largest deviations."}], "Text"], 
+  Cell["Module[{ms = msTest, kk2, kk3, kk4, qv, ql, mx = 0.9, gl = 0.7, gr = -0.4, gv = 0.3, ga = 0.8, cvec, \
+direct, lnc, lnv, b},\n {kk2, kk3, kk4} = momTest; qv = kk2 + kk3;\n b[hh_, s_] := basisNumeric[ms, \
+momTest][hh, Sequence @@ s];\n cvec = vectorDecay[{gl, gr}, mx, {gv, ga}, 1] /. numericRules[ms, ttTest, \
+uuTest, momTest];\n direct[hh_, {s2_, s3_, s4_}] := Module[{u1 = uS[{ms[[1]], 0, 0, 0}, ms[[1]], hh], jn, \
+jl},\n   jn = Table[barN[uS[kk4, ms[[4]], s4]] . gam[m] . (gl pl + gr pr) . u1, {m, 0, 3}];\n   jl = \
+Table[barN[uS[kk2, ms[[2]], s2]] . gam[m] . (gv one - ga gam5) . vS[kk3, ms[[3]], s3], {m, 0, 3}];\n   \
+(con[jn, jl] - con[jn, qv] con[jl, qv]/mx^2)/(ttTest - mx^2)];\n lnc[hh_, {s2_, s3_, s4_}] := \
+con[Table[barN[uS[kk2, ms[[2]], s2]] . gam[m] . pl . uS[{ms[[1]], 0, 0, 0}, ms[[1]], hh], {m, 0, 3}], \
+Table[barN[uS[kk4, ms[[4]], s4]] . gam[m] . pl . vS[kk3, ms[[3]], s3], {m, 0, 3}]];\n lnv[hh_, {s2_, s3_, \
+s4_}] := con[Table[barN[vS[{ms[[1]], 0, 0, 0}, ms[[1]], hh]] . gam[m] . pl . vS[kk3, ms[[3]], s3], {m, 0, \
+3}], Table[barN[uS[kk2, ms[[2]], s2]] . gam[m] . pl . vS[kk4, ms[[4]], s4], {m, 0, 3}]];\n \
+{Max[Abs[Flatten[Table[direct[hh, s] - cvec . b[hh, s], {hh, {-1, 1}}, {s, spins}]]]],\n  \
+Max[Abs[Flatten[Table[lnc[hh, s] + vLL . b[hh, s], {hh, {-1, 1}}, {s, spins}]]]],\n  \
+Max[Abs[Flatten[Table[lnv[hh, s] + vRL . b[hh, s], {hh, {-1, 1}}, {s, spins}]]]]}]", "Input"], 
+  Cell["5.3 CP symmetry of the Majorana rate", "Subsection"], 
+  Cell[TextData[{"A Majorana HNL with real couplings decays in a CP-symmetric way: the rate is unchanged \
+under the exchange of the momenta and masses of ", 
+     Cell[BoxData[FormBox[SuperscriptBox["\[ScriptL]", "-"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[SuperscriptBox["\[ScriptL]", "+"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], 
+     " together with the reversal of all three-momenta at fixed spin. In our variables this is ", 
+     Cell[BoxData[FormBox[RowBox[{"u", " ", "\[LeftRightArrow]", " ", "v"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["m", "2"], " ", "\[LeftRightArrow]", " ", 
+          SubscriptBox["m", "3"]}], TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{"S", "\[CenterDot]", SubscriptBox["k", "3"], " ", "\[RightArrow]", " ", 
+          "S", "\[CenterDot]", SubscriptBox["k", "3"], " ", "+", " ", "S", "\[CenterDot]", 
+          SubscriptBox["k", "4"]}], TraditionalForm]], FormatType -> "TraditionalForm"], ", ", 
+     Cell[BoxData[FormBox[RowBox[{"S", "\[CenterDot]", SubscriptBox["k", "4"], " ", "\[RightArrow]", " ", 
+          "-", "S", "\[CenterDot]", SubscriptBox["k", "4"]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ", and epsS \[RightArrow] ", 
+     Cell[BoxData[FormBox["-", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     "epsS. The check includes both ", Cell[BoxData[FormBox["W", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " diagrams with equal mixing products and is sensitive to the \
+relative sign of the LNV diagram. The Dirac rate does not have this symmetry. The outputs are zero for the \
+Majorana case and nonzero for the Dirac case."}], "Text"], Cell["Module[{cp, msqM, msqD, num = {m1 -> 1.3, m2 \
+-> 0.11, m3 -> 0.25, m4 -> 0.4, t -> 0.5, u -> 0.62, sk3 -> 0.21, sk4 -> -0.13, epsS -> 0.05, h -> 1,\n     \
+Cih -> 0.3, Dih -> 0.7, Sih -> 0.4, Tih -> 0.2, Cv -> 0.25, Ca -> -0.6, Dv -> 0.5, Da -> 0.1, Ds -> 0.35, Dp \
+-> 0, CC1 -> 0.45, CC2 -> 0.45,\n     MZBOSON -> 91.19, MZPRIME -> 3., MSCALAR -> 2.5, MW -> 80.4, gW -> \
+0.65, eQED -> 0.303, xi -> 0}},\n cp[x_] := x /. {u -> vMan, m2 -> m3, m3 -> m2, sk3 -> sk3 + sk4, sk4 -> \
+-sk4, epsS -> -epsS};\n msqM = msqDecay[Total[cDecay[\"majorana\"]]]; msqD = \
+msqDecay[Total[cDecay[\"dirac\"]]];\n Chop[{(msqM - cp[msqM]) /. num, (msqD - cp[msqD]) /. num}, 10^-12]]", 
+   "Input"], Cell["5.4 Standard Model limit", "Subsection"], 
+  Cell[TextData[{"For a Dirac HNL with massless daughters, ", Cell[BoxData[FormBox["Z", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and ", Cell[BoxData[FormBox["W", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " exchange far below the weak scale must give ", 
+     Cell[BoxData[FormBox[RowBox[{"\[CapitalGamma]", "(", "N", " ", "\[RightArrow]", " ", 
+          SubscriptBox["\[Nu]", "e"], " ", SuperscriptBox["e", "-"], " ", SuperscriptBox["e", "+"], ")", " ", 
+          "=", " ", "(", SubsuperscriptBox["G", "F", "2"], " ", SubsuperscriptBox["m", "N", "5"], " ", "|", 
+          "U", SuperscriptBox["|", "2"], " ", "/", " ", "192", " ", SuperscriptBox["\[Pi]", "3"], ")", " ", 
+          "[", " ", "(", SubscriptBox["g", "L"], " ", "+", " ", "1", SuperscriptBox[")", "2"], " ", "+", " ", 
+          SubsuperscriptBox["g", "R", "2"], " ", "]"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " with ", Cell[BoxData[FormBox[RowBox[{SubscriptBox["g", "L"], " ", "=", " ", "-", "1", "/", "2", " ", 
+          "+", " ", SubsuperscriptBox["s", "W", "2"]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " and ", Cell[BoxData[FormBox[RowBox[{SubscriptBox["g", "R"], " ", "=", " ", 
+          SubsuperscriptBox["s", "W", "2"]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", and the ", Cell[BoxData[FormBox["W", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " alone must give the muon-decay rate ", 
+     Cell[BoxData[FormBox[RowBox[{SubsuperscriptBox["G", "F", "2"], " ", SubsuperscriptBox["m", "N", "5"], 
+          " ", "|", "U", SuperscriptBox["|", "2"], "/", "192", " ", SuperscriptBox["\[Pi]", "3"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ". The first result tests the relative sign of the ", Cell[BoxData[FormBox["W", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and ", Cell[BoxData[FormBox["Z", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " diagrams. Both outputs are zero."}], "Text"], 
+  Cell["Module[{gz = gW/(2 cw), cZ, cW, toGF = {MZ -> MW/cw, gW -> Sqrt[8 GF MW^2/Sqrt[2]]}, gLe = -1/2 + \
+sw^2, gRe = sw^2, ref = GF^2 m1^5 Umix^2/(192 Pi^3)},\n cZ = contactLimit[vectorDecay[dirac[gz Umix], MZ, gz \
+{-1/2 + 2 sw^2, -1/2}]];\n cW = contactLimit[wLNC[Umix]];\n Simplify[{contactRate[cZ + cW] - ref ((gLe + 1)^2 \
++ gRe^2), contactRate[cW] - ref} /. toGF /. cw -> Sqrt[1 - sw^2]]]", "Input"], 
+  Cell["5.5 Narrow-width limit", "Subsection"], 
+  Cell[TextData[{"For an on-shell ", Cell[BoxData[FormBox[RowBox[{"Z", "'"}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " the three-body rate must factorize. Replacing ", 
+     Cell[BoxData[FormBox[RowBox[{"1", "/", "(", "t", " ", "-", " ", SuperscriptBox["M", "2"], 
+          SuperscriptBox[")", "2"]}], TraditionalForm]], FormatType -> "TraditionalForm"], " by ", 
+     Cell[BoxData[FormBox[RowBox[{"\[Pi]", " ", "\[Delta]", "(", "t", " ", "-", " ", 
+          SuperscriptBox["M", "2"], ")", "/", "(", "M", " ", SubscriptBox["\[CapitalGamma]", 
+           RowBox[{"Z", "'"}]], ")"}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " and integrating over ", Cell[BoxData[FormBox["u", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " and the angles, we must recover ", 
+     Cell[BoxData[FormBox[RowBox[{"\[CapitalGamma]", "(", SubscriptBox["N", "i"], " ", "\[RightArrow]", " ", 
+          SubscriptBox["N", "j"], " ", "Z", "'", ")", " ", "\[Times]", " ", "\[CapitalGamma]", "(", "Z", "'", 
+          " ", "\[RightArrow]", " ", "\[ScriptL]", "\[ScriptL]", ")", "/", SubscriptBox["\[CapitalGamma]", 
+           RowBox[{"Z", "'"}]]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ". We take a Dirac HNL, a vector coupling to massive leptons of equal mass, and ", 
+     Cell[BoxData[FormBox[RowBox[{SubscriptBox["\[CapitalGamma]", RowBox[{"Z", "'"}]], " ", "=", " ", 
+          "\[CapitalGamma]", "(", "Z", "'", " ", "\[RightArrow]", " ", "\[ScriptL]", "\[ScriptL]", ")"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ". The same holds for the scalar. Both outputs are zero."}], "Text"], 
+  Cell["Module[{eq = {m2 -> ml, m3 -> ml}, resV, resS, twoV, twoS, wV, wS},\n (* the propagator is removed \
+from the effective couplings before squaring *)\n resV = dGammadtdu[msqDecay[Simplify[(t - mZp^2) \
+vectorDecay[dirac[gN], mZp, {gVl, 0}]]]] /. eq;\n resS = dGammadtdu[msqDecay[Simplify[(t - mZp^2) \
+scalarDecay[dirac[gN], mZp, {gSl, 0}]]]] /. eq;\n wV = GammaVll /. {gV -> gVl, gA -> 0, mB -> mZp, r -> \
+ml/mZp};\n wS = GammaSll /. {gS -> gSl, gP -> 0, mB -> mZp, r -> ml/mZp};\n twoV = GammaV[\"dirac\"] /. {g -> \
+gN, gc -> gN, mi -> m1, rj -> m4/m1, rB -> mZp/m1};\n twoS = GammaS[\"dirac\"] /. {g -> gN, gc -> gN, mi -> \
+m1, rj -> m4/m1, rB -> mZp/m1};\n Simplify[{(Integrate[resV /. eq, {u, uLimits[[1]], uLimits[[2]]} /. eq] /. \
+t -> mZp^2) Pi/(mZp wV) - twoV,\n    (Integrate[resS /. eq, {u, uLimits[[1]], uLimits[[2]]} /. eq] /. t -> \
+mZp^2) Pi/(mZp wS) - twoS} /. {m1 -> 1.7, m4 -> 0.3, mZp -> 0.8, ml -> 0.1057} // Chop]]", "Input"], 
+  Cell["5.6 N \[RightArrow] N N N against the diagrams", "Subsection"], 
+  Cell["We evaluate the two Dirac diagrams and the three Majorana diagrams of Section 4 directly, with \
+explicit spinors, complex couplings, and four different masses, and compare with nnnDirac and nnnMajorana. \
+The outputs are the largest deviations of the ratio from one over all spin configurations.", "Text"], 
+  Cell["Module[{ms = msTest, kk2, kk3, kk4, mx = 2.1, ga1, gb1, gc1, gbc, gca, gab, vtx, chain, dirM, dirD, \
+b, redM, redD, num},\n {kk2, kk3, kk4} = momTest;\n {ga1, gb1, gc1, gbc, gca, gab} = {0.3 + 0.5 I, -0.6 + 0.2 \
+I, 0.4 - 0.7 I, 0.8 + 0.1 I, -0.2 - 0.9 I, 0.5 + 0.4 I};\n vtx[g_, m_] := gam[m] . (g pl - Conjugate[g] \
+pr);\n chain[ub_, g_, w_] := Table[ub . vtx[g, m] . w, {m, 0, 3}];\n num = numericRules[ms, ttTest, uuTest, \
+momTest];\n b[hh_, s_] := basisNumeric[ms, momTest][hh, Sequence @@ s];\n (* a <-> k4, b <-> k2, c <-> k3 \
+*)\n dirM[hh_, {sb_, sc_, sa_}] := Module[{u1 = uS[{ms[[1]], 0, 0, 0}, ms[[1]], hh], ua = uS[kk4, ms[[4]], \
+sa], ub = uS[kk2, ms[[2]], sb], uc = uS[kk3, ms[[3]], sc],\n    va = vS[kk4, ms[[4]], sa], vb = vS[kk2, \
+ms[[2]], sb], vc = vS[kk3, ms[[3]], sc]},\n   (con[chain[barN[ua], ga1, u1], chain[barN[ub], gbc, vc]]/(t - \
+mx^2) + con[chain[barN[ub], gb1, u1], chain[barN[uc], gca, va]]/(vMan - mx^2) +\n      con[chain[barN[uc], \
+gc1, u1], chain[barN[ua], gab, vb]]/(u - mx^2)) /. num];\n dirD[hh_, {sb_, sc_, sa_}] := Module[{u1 = \
+uS[{ms[[1]], 0, 0, 0}, ms[[1]], hh], ua = uS[kk4, ms[[4]], sa], ub = uS[kk2, ms[[2]], sb], vc = vS[kk3, \
+ms[[3]], sc]},\n   (ga1 gbc con[Table[barN[ua] . gam[m] . pl . u1, {m, 0, 3}], Table[barN[ub] . gam[m] . pl . \
+vc, {m, 0, 3}]]/(t - mx^2) -\n      gb1 Conjugate[gca] con[Table[barN[ub] . gam[m] . pl . u1, {m, 0, 3}], \
+Table[barN[ua] . gam[m] . pl . vc, {m, 0, 3}]]/(vMan - mx^2)) /. num];\n redM = nnnMajorana[{ga1, gb1, gc1, \
+gbc, gca, gab}, mx] /. num;\n redD = nnnDirac[{ga1, gbc, gb1, Conjugate[gca]}, mx] /. num;\n \
+{Max[Abs[Flatten[Table[dirM[hh, s]/(redM . b[hh, s]) - 1, {hh, {-1, 1}}, {s, spins}]]]],\n  \
+Max[Abs[Flatten[Table[dirD[hh, s]/(redD . b[hh, s]) - 1, {hh, {-1, 1}}, {s, spins}]]]]}]", "Input"], 
+  Cell["5.7 Reduced amplitudes", "Subsection"], 
+  Cell[TextData[{"For an amplitude-level evaluation, the eight vector and scalar structures are products of \
+two-component spinor products. In the Weyl representation ", 
+     Cell[BoxData[FormBox[RowBox[{"u", " ", "=", " ", "(", SubscriptBox["u", "L"], ",", " ", 
+          SubscriptBox["u", "R"], ")"}], TraditionalForm]], FormatType -> "TraditionalForm"], ", with ", 
+     Cell[BoxData[FormBox[RowBox[{OverscriptBox["u", "_"], " ", SuperscriptBox["\[Gamma]", "\[Mu]"], " ", 
+          SubscriptBox["P", "L"], " ", "u", "'", " ", "=", " ", SubsuperscriptBox["u", "L", "\[Dagger]"], 
+          " ", SuperscriptBox[OverscriptBox["\[Sigma]", "_"], "\[Mu]"], " ", "u", SubscriptBox["'", "L"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[RowBox[{OverscriptBox["u", "_"], " ", SubscriptBox["P", "R"], " ", "u", "'", " ", 
+          "=", " ", SubsuperscriptBox["u", "L", "\[Dagger]"], " ", "u", SubscriptBox["'", "R"]}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], ". The identities ", 
+     Cell[BoxData[FormBox[RowBox[{SubsuperscriptBox[OverscriptBox["\[Sigma]", "_"], 
+           RowBox[{"\[Alpha]", "\[Beta]"}], "\[Mu]"], " ", SubscriptBox[OverscriptBox["\[Sigma]", "_"], 
+           RowBox[{"\[Mu]", " ", "\[Gamma]", "\[Delta]"}]], " ", "=", " ", "2", " ", 
+          SubscriptBox["\[CurlyEpsilon]", RowBox[{"\[Alpha]", "\[Gamma]"}]], " ", 
+          SubscriptBox["\[CurlyEpsilon]", RowBox[{"\[Beta]", "\[Delta]"}]]}], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " and ", 
+     Cell[BoxData[FormBox[RowBox[{SubsuperscriptBox[OverscriptBox["\[Sigma]", "_"], 
+           RowBox[{"\[Alpha]", "\[Beta]"}], "\[Mu]"], " ", SubscriptBox["\[Sigma]", 
+           RowBox[{"\[Mu]", " ", "\[Gamma]", "\[Delta]"}]], " ", "=", " ", "2", " ", 
+          SubscriptBox["\[Delta]", RowBox[{"\[Alpha]", "\[Delta]"}]], " ", SubscriptBox["\[Delta]", 
+           RowBox[{"\[Gamma]", "\[Beta]"}]]}], TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " give"}], "Text"], 
+  Cell[BoxData[FormBox[RowBox[{"vLL", " ", "=", " ", "2", " ", "\:27e8", SubscriptBox["4", "L"], " ", 
+       SubscriptBox["2", "L"], SuperscriptBox["\:27e9", "*"], " ", "\:27e8", SubscriptBox["1", "L"], " ", 
+       SubscriptBox["3", "L"], "\:27e9", " ", ",", " ", " ", " ", "vRR", " ", "=", " ", "2", " ", "\:27e8", 
+       SubscriptBox["4", "R"], " ", SubscriptBox["2", "R"], SuperscriptBox["\:27e9", "*"], " ", "\:27e8", 
+       SubscriptBox["1", "R"], " ", SubscriptBox["3", "R"], "\:27e9", " ", ",", " ", " ", " ", "vLR", " ", 
+       "=", " ", "2", " ", "(", SubsuperscriptBox["4", "L", "\[Dagger]"], " ", SubscriptBox["3", "R"], ")", 
+       "(", SubsuperscriptBox["2", "R", "\[Dagger]"], " ", SubscriptBox["1", "L"], ")", " ", ",", " ", " ", 
+       " ", "vRL", " ", "=", " ", "2", " ", "(", SubsuperscriptBox["4", "R", "\[Dagger]"], " ", 
+       SubscriptBox["3", "L"], ")", "(", SubsuperscriptBox["2", "L", "\[Dagger]"], " ", 
+       SubscriptBox["1", "R"], ")"}], TraditionalForm]], "DisplayFormula"], 
+  Cell[BoxData[FormBox[RowBox[{"sRR", " ", "=", " ", "(", SubsuperscriptBox["4", "L", "\[Dagger]"], " ", 
+       SubscriptBox["1", "R"], ")", "(", SubsuperscriptBox["2", "L", "\[Dagger]"], " ", 
+       SubscriptBox["3", "R"], ")", " ", ",", " ", " ", " ", "sRL", " ", "=", " ", "(", 
+       SubsuperscriptBox["4", "L", "\[Dagger]"], " ", SubscriptBox["1", "R"], ")", "(", 
+       SubsuperscriptBox["2", "R", "\[Dagger]"], " ", SubscriptBox["3", "L"], ")", " ", ",", " ", " ", " ", 
+       "sLR", " ", "=", " ", "(", SubsuperscriptBox["4", "R", "\[Dagger]"], " ", SubscriptBox["1", "L"], ")", 
+       "(", SubsuperscriptBox["2", "L", "\[Dagger]"], " ", SubscriptBox["3", "R"], ")", " ", ",", " ", " ", 
+       " ", "sLL", " ", "=", " ", "(", SubsuperscriptBox["4", "R", "\[Dagger]"], " ", SubscriptBox["1", "L"], 
+       ")", "(", SubsuperscriptBox["2", "R", "\[Dagger]"], " ", SubscriptBox["3", "L"], ")"}], 
+     TraditionalForm]], "DisplayFormula"], 
+  Cell[TextData[{"where ", Cell[BoxData[FormBox[RowBox[{"\:27e8", "x", " ", "y", "\:27e9", " ", "=", " ", 
+          SuperscriptBox["x", "T"], " ", "i", " ", SuperscriptBox["\[Sigma]", "2"], " ", "y"}], 
+        TraditionalForm]], FormatType -> "TraditionalForm"], 
+     ", the labels 1, 2, 4 denote the two-component parts of the ", 
+     Cell[BoxData[FormBox["u", TraditionalForm]], FormatType -> "TraditionalForm"], 
+     " spinors, and 3 those of the ", Cell[BoxData[FormBox["v", TraditionalForm]], 
+      FormatType -> "TraditionalForm"], " spinor of ", 
+     Cell[BoxData[FormBox[SuperscriptBox["\[ScriptL]", "+"], TraditionalForm]], 
+      FormatType -> "TraditionalForm"], ". The basis amplitudes follow as b1 = vLL + vLR, b2 = vLL - vLR, b3 \
+= vRL + vRR, b4 = vRL - vRR, b5 = sRR + sRL, b6 = sRR - sRL, b7 = sLR + sLL, and b8 = sLR - sLL. The output \
+below is the largest deviation between these expressions and the four-component evaluation. We leave the \
+corresponding reduction of the two dipole structures to future work."}], "Text"], 
+  Cell["Module[{ms = msTest, kk2, kk3, kk4, eps2 = {{0, 1}, {-1, 0}}, ang, red, b},\n {kk2, kk3, kk4} = \
+momTest;\n ang[x_, y_] := x . eps2 . y;\n b[hh_, s_] := basisNumeric[ms, momTest][hh, Sequence @@ s];\n \
+red[hh_, {s2_, s3_, s4_}] := Module[{w1 = uS[{ms[[1]], 0, 0, 0}, ms[[1]], hh], w2 = uS[kk2, ms[[2]], s2], w3 \
+= vS[kk3, ms[[3]], s3], w4 = uS[kk4, ms[[4]], s4], l, r, vll, vrr, vlr, vrl, srr, srl, slr, sll},\n   l[w_] \
+:= w[[1 ;; 2]]; r[w_] := w[[3 ;; 4]];\n   vll = 2 Conjugate[ang[l[w4], l[w2]]] ang[l[w1], l[w3]]; vrr = 2 \
+Conjugate[ang[r[w4], r[w2]]] ang[r[w1], r[w3]];\n   vlr = 2 (Conjugate[l[w4]] . r[w3]) (Conjugate[r[w2]] . \
+l[w1]); vrl = 2 (Conjugate[r[w4]] . l[w3]) (Conjugate[l[w2]] . r[w1]);\n   srr = (Conjugate[l[w4]] . r[w1]) \
+(Conjugate[l[w2]] . r[w3]); srl = (Conjugate[l[w4]] . r[w1]) (Conjugate[r[w2]] . l[w3]);\n   slr = \
+(Conjugate[r[w4]] . l[w1]) (Conjugate[l[w2]] . r[w3]); sll = (Conjugate[r[w4]] . l[w1]) (Conjugate[r[w2]] . \
+l[w3]);\n   {vll + vlr, vll - vlr, vrl + vrr, vrl - vrr, srr + srl, srr - srl, slr + sll, slr - sll}];\n \
+Max[Abs[Flatten[Table[red[hh, s] - b[hh, s][[1 ;; 8]], {hh, {-1, 1}}, {s, spins}]]]]]", "Input"], 
+  Cell["6. Export", "Section"], Cell["We write the two-body rates, the kernel matrix, and the terms of \
+Section 3.3 to the directory output, as Mathematica expressions (.m) and as Python source (.py). In the \
+Python kernel, sk3, sk4, and epsS are the rest-frame quantities of Section 3.2. DarkNews evaluates its \
+three-body rates from decay_kernel.py, a copy of which lives in src/DarkNews/kernels.", "Text"], 
+  Cell["toPy[x_Integer] := If[x < 0, \"(\" <> ToString[x] <> \")\", ToString[x]];\ntoPy[x_Rational] := \"(\" \
+<> ToString[Numerator[x]] <> \"/\" <> ToString[Denominator[x]] <> \")\";\ntoPy[x_Real] := \"(\" <> \
+ToString[CForm[x]] <> \")\";\ntoPy[Pi] = \"np.pi\";\ntoPy[x_Symbol] := ToString[x];\ntoPy[x_Plus] := \"(\" <> \
+StringRiffle[toPy /@ List @@ x, \" + \"] <> \")\";\ntoPy[x_Times] := \"(\" <> StringRiffle[toPy /@ List @@ x, \
+\"*\"] <> \")\";\ntoPy[Power[a_, 1/2]] := \"np.sqrt(\" <> toPy[a] <> \")\";\ntoPy[Power[a_, -1/2]] := \
+\"(1/np.sqrt(\" <> toPy[a] <> \"))\";\ntoPy[Power[a_, b_]] := \"(\" <> toPy[a] <> \")**(\" <> toPy[b] <> \
+\")\";\ntoPy[Complex[a_, b_]] := \"(\" <> toPy[a] <> \" + 1j*\" <> toPy[b] <> \")\";\npyHeader = \"# \
+Generated by mathematica/DecayRates.nb. Do not edit by hand.\\n# fmt: off\\n# ruff: noqa\\nimport numpy as \
+np\\n\\n\";", "Input"], Cell["twoBody = <|\"V\" -> <|\"dirac\" -> dGammaV[\"dirac\"], \"majorana\" -> \
+dGammaV[\"majorana\"]|>, \"S\" -> <|\"dirac\" -> dGammaS[\"dirac\"], \"majorana\" -> \
+dGammaS[\"majorana\"]|>,\n   \"photon\" -> <|\"dirac\" -> dGammaT[\"dirac\"], \"majorana\" -> \
+dGammaT[\"majorana\"]|>|>;\nPut[twoBody, FileNameJoin[{outDir, \"decay_two_body.m\"}]];\nPut[Kdecay, \
+FileNameJoin[{outDir, \"decay_kernel.m\"}]];\nPut[<|\"dirac\" -> termsDecay[\"dirac\"], \"majorana\" -> \
+termsDecay[\"majorana\"]|>, FileNameJoin[{outDir, \"decay_terms.m\"}]];\n\nExport[FileNameJoin[{outDir, \
+\"decay_two_body.py\"}],\n  pyHeader <> \"# dGamma/dcos(theta) of the daughter neutral lepton. g is the \
+coupling, gc its complex conjugate,\\n# rj = mj/mi, rB = mB/mi, kcm the momentum of the daughters, h the \
+helicity of the parent.\\n\" <>\n   StringRiffle[Flatten[KeyValueMap[Function[{ch, rates}, \
+KeyValueMap[Function[{type, expr},\n        \"\\n\\ndef dgamma_\" <> ch <> \"_\" <> type <> \"(cost, g, gc, \
+mi, rj, rB, kcm, h):\\n    return \" <> toPy[expr]], rates]], twoBody]], \"\"] <> \"\\n\", \"Text\"];\n\n(* \
+upper triangle only, in three blocks, so that a model without scalar or dipole couplings skips their entries \
+*)\nkernelLines[test_] := StringRiffle[Flatten[Table[If[b >= a && Kdecay[[a, b]] =!= 0 && test[a, b], \"K[\" \
+<> ToString[a - 1] <> \"][\" <> ToString[b - 1] <> \"] = \" <> toPy[Kdecay[[a, b]]], Nothing], {a, 10}, {b, \
+10}]], \"\\n\"];\nindent[str_, n_] := StringRiffle[(StringRepeat[\" \", n] <> #) & /@ StringSplit[str, \
+\"\\n\"], \"\\n\"];\nExport[FileNameJoin[{outDir, \"decay_kernel.py\"}],\n  pyHeader <> \"BASIS = \" <> \
+StringReplace[ToString[basisNamesDecay, InputForm], {\"{\" -> \"[\", \"}\" -> \"]\"}] <> \"\\n\\n\\ndef \
+kernel(t, u, m1, m2, m3, m4, h, sk3, sk4, epsS, scalar=True, dipole=True):\\n    \\\"\\\"\\\"K[A][B] = sum \
+over daughter spins of b_A b_B^*, for a parent of helicity h. |M|^2 = sum_AB c_A K[A][B] conj(c_B).\\n\\n    \
+The entries of the scalar structures (A = 4 to 7) and of the dipole structures (A = 8, 9) are\\n    evaluated \
+only if scalar and dipole are True. They are zero otherwise.\\n    \\\"\\\"\\\"\\n    K = [[0] * 10 for _ in \
+range(10)]\\n\" <>\n   indent[kernelLines[Function[{a, b}, b <= 4]], 4] <> \"\\n    if scalar:\\n\" <> \
+indent[kernelLines[Function[{a, b}, 4 < b <= 8]], 8] <> \"\\n    if dipole:\\n\" <> \
+indent[kernelLines[Function[{a, b}, b > 8]], 8] <>\n   \"\\n    for a in range(10):\\n        for b in \
+range(a):\\n            K[a][b] = np.conj(K[b][a])\\n    return K\\n\", \
+\"Text\"];\n\nExport[FileNameJoin[{outDir, \"decay_terms.py\"}],\n  pyHeader <> \"# Each function returns the \
+named term of |M|^2, summed over daughter spins, with xi = 0.\\n# v is a namespace with the DarkNews symbols \
+(Cih, Dih, Sih, Tih, Cv, Ca, Dv, Da, Ds, Dp, CC1, CC2, gW, eQED,\\n# MZBOSON, MZPRIME, MSCALAR, MW).\\n\" \
+<>\n   StringRiffle[Flatten[Table[KeyValueMap[Function[{name, expr},\n       \"\\n\\ndef \" <> type <> \"_\" \
+<> name <> \"(t, u, m1, m2, m3, m4, h, sk3, sk4, epsS, v):\\n    return \" <>\n        \
+StringReplace[toPy[expr], (WordBoundary ~~ # ~~ WordBoundary -> \"v.\" <> #) & /@ {\"Cih\", \"Dih\", \"Sih\", \
+\"Tih\", \"Cv\", \"Ca\", \"Dv\", \"Da\", \"Ds\", \"Dp\", \"CC1\", \"CC2\", \"gW\", \"eQED\", \"MZBOSON\", \
+\"MZPRIME\", \"MSCALAR\", \"MW\"}]], termsDecay[type]], {type, {\"dirac\", \"majorana\"}}]], \"\"] <> \
+\"\\n\", \"Text\"];\nFileNames[\"decay_*\", outDir]", "Input"]}, StyleDefinitions -> "Default.nb"]
