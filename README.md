@@ -26,11 +26,13 @@ DarkNews is an event generator for new physics processes at accelerator neutrino
 
 ## Introduction
 
-DarkNews uses Vegas to generate weighted Monte Carlo samples of scattering and decay processes. Differential observables are implemented using analytical expressions with arbitrary interaction vertices, which are then specified at run-time based on the available models and the user's parameter choices. Processes involving heavy neutrinos N are calculated including contributions from the Standard Model Z and W bosons, as well as from a kinetically-mixed dark photon (Z'), and neutrino-N transition magnetic moments. DarkNews also computes the partial decay widths of heavy neutrinos for models with up to 3 heavy neutrinos.
+DarkNews uses Vegas to generate weighted Monte Carlo samples of scattering and decay processes. Differential observables are implemented using analytical expressions with arbitrary interaction vertices, which are then specified at run-time based on the available models and the user's parameter choices. Processes involving heavy neutrinos N are calculated including contributions from the Standard Model Z and W bosons, as well as from a kinetically-mixed dark photon (Z'), a dark scalar (h'), and neutrino-N transition magnetic moments. The matrix elements are derived in the Mathematica notebooks of the [`mathematica`](mathematica) folder and are summed at the amplitude level, so all interference terms are included. DarkNews also computes the partial decay widths of heavy neutrinos for models with up to 3 heavy neutrinos.
 
 Experiments as well as models are implemented on a case-by-case basis. The necessary ingredients to simulate upscattering or decay-in-flight rates are the active-neutrino flux, detector material, and geometry.
 
 The full information of the event genration is saved to a pandas dataframes, but the user may also choose to print events to numpy ndarrays, as well as to HEPevt-formatted text files.
+
+Changes between versions, including corrections that change numerical results, are listed in [CHANGELOG.md](CHANGELOG.md).
 
 If you experience any problems or bugs, either open a new issue or contact <mhostert@pitp.ca>.
 
@@ -38,7 +40,7 @@ If you experience any problems or bugs, either open a new issue or contact <mhos
 
 Required dependencies:
 
-- [Python](http://www.python.org/) 3.9 or above
+- [Python](http://www.python.org/) 3.11 or above
 - [NumPy](http://www.numpy.org/)
 
 The following dependencies (if missing) will be automatically installed during the main installation of the package:
@@ -99,6 +101,18 @@ python3 setup.py develop
 ```
 
 to install it in developer mode (similar to editable mode above).
+
+##### Compiled kernels
+
+The matrix elements are evaluated by two Cython extensions that are built during installation, with a pure-Python (numpy) version of the same expressions as a fallback. The binary wheels on PyPI include the extensions. If they cannot be compiled on your system, the installation still succeeds and DarkNews uses the Python kernels, which are about 2 times slower for a full generation.
+
+```python
+from DarkNews import kernels
+kernels.backend()            # "compiled" or "python"
+kernels.use_compiled(False)  # force the Python kernels
+```
+
+Setting the environment variable `DARKNEWS_KERNELS=python` has the same effect.
 
 ##### Extras
 
@@ -184,7 +198,7 @@ Here follows a complete description of the pandas dataframe:
 | **w\_flux\_avg\_xsec**    | <!-- --> | `float`  | Weight of the flux averaged cross section: &Sigma;<sub>i</sub> w<sub>i</sub> = int(sigma &sdot; flux) &sdot; exposure |
 | **target**                | <!-- --> | *string* | Name of the target object, it will typically be a nucleus |
 | **target\_pdgid**         | <!-- --> | `int`    | PDG id of the target |
-| **scattering\_regime**    | <!-- --> | *string* | Regime can be coherent or p-elastic |
+| **scattering\_regime**    | <!-- --> | *string* | Regime can be coherent, p-el, n-el, or DIS |
 | **helicity**              | <!-- --> | *string* | Helicity process: can be flipping or conserving; flipping is suppressed |
 | **underlying\_process**   | <!-- --> | *string* | String of the underlying process, e.g, "nu(mu) + proton_in_C12 -> N4 +  proton_in_C12 -> nu(mu) + e+ + e- + proton_in_C12" |
 
@@ -493,17 +507,19 @@ The reproducibility of the generator output (i.e., same vegas samples) is only g
 
 Parts of this repository were written with the help of an AI assistant (Claude).
 
-The main physics modules, amplitudes, phase space, and decay rates were derived independently as described in the accompanying paper.
+The physics of versions up to 1.0 (amplitudes, phase space, and decay rates) was derived independently, as described in the accompanying paper.
 
-The AI assistant was responsible for modernizing the package structure, versioning, and installation, as well as a fair amount of debugging.
+In version 1.1, the matrix elements were re-derived with the AI assistant in the notebooks of the [`mathematica`](mathematica) folder and ported to the code. The results are checked against version 1.0, against explicit spinor calculations, and against textbook formulas in the test suite. The differences with respect to version 1.0 are listed in [CHANGELOG.md](CHANGELOG.md).
+
+The AI assistant was also responsible for modernizing the package structure, versioning, and installation, as well as a fair amount of debugging.
 
 ## To-do
 
-* Three-body decay interference: dipole–vector is set to zero, and W–scalar uses the old scalar chirality.
-* Majorana dipole decay to a massive daughter: 25% low.
-* Vector propagator: the q_μq_ν/M² term is dropped, about 1% for axial couplings with muons.
-* High-energy round-off: the subdominant helicity is noise above about 500 GeV.
+* Standard Model limit: `m4 = 0`, CEvNS, and neutrino-electron scattering (issue #26).
+* Electron antineutrinos on electrons: the s-channel W diagram is not implemented.
+* Dipole amplitudes on neutrons lose precision at high energy: 2e-6 of the cross section at 500 GeV and 2e-3 at 100 TeV.
+* HEPevt and HepMC output: the HNL and the daughter neutrino produced by antineutrinos are not labeled as antiparticles.
 * Helicity frame: production uses the center-of-mass frame and decays use the lab flight direction.
 * On-shell mediator decays: generated isotropically, ignoring polarization.
-* Not checked: the lepton-number-violating W term, the scalar-interference scattering terms, and the 4% shift in the seeded SM rate.
+* Not checked against an independent calculation: the lepton-number-violating W term in Majorana decays, and the 4% shift in the seeded SM rate.
 * PR #39: its guard for on-shell flags when the mediator coupling is zero is not ported.
