@@ -19,6 +19,9 @@ prettyprinter = logging.getLogger("prettyprinter.DarkNews")
 # clear message instead of surfacing later as a missing attribute inside processes.py.
 VALID_SCATTERING_REGIMES = ("coherent", "p-el", "n-el", "DIS")
 
+# mass of the charged lepton of each dilepton final state (looked up when needed, after DarkNews is imported)
+_DILEPTON_MASSES = {"e+e-": lambda: dn.const.m_e, "mu+mu-": lambda: dn.const.m_mu}
+
 GENERATOR_ARGS = [
     # scope
     "decay_product",
@@ -603,6 +606,7 @@ class GenLauncher:
         self._dis_pdf_resolved = None
         self.gen_cases = []
         skipped = Counter()
+        vanishing = Counter()
 
         combinations = itertools.product(
             scope["FLAVORS"],
@@ -623,6 +627,11 @@ class GenLauncher:
                 skipped[f"{regime} on {nuclear_target.name}: {reason}"] += 1
                 continue
 
+            # a decay that is kinematically closed cannot be built
+            if decay_product in _DILEPTON_MASSES and nu_upscattered.mass - nu_outgoing.mass <= 2 * _DILEPTON_MASSES[decay_product]():
+                vanishing[f"the decay {nu_upscattered.name} --> {nu_outgoing.name} {decay_product} is kinematically closed"] += 1
+                continue
+
             mc_case = dn.MC.MC_events(
                 self.experiment,
                 bsm_model=self.bsm_model,
@@ -638,11 +647,26 @@ class GenLauncher:
                 decay_product=decay_product,
                 helicity=helicity,
             )
+            reason = mc_case.vanishing_reason()
+            if reason is not None:
+                vanishing[reason] += 1
+                continue
             self.gen_cases.append(mc_case)
             logger.debug(f"Created an MC instance of {mc_case.underl_process_name}.")
 
         for reason, count in skipped.items():
             logger.debug(f"Skipped {count} case(s): {reason}")
+        # Channels that were requested but have no events. They are not sampled.
+        self.vanishing_cases = dict(vanishing)
+        for reason, count in vanishing.items():
+            logger.warning(f"Skipping {count} requested channel(s) with a vanishing event rate: {reason}.")
+
+        if not self.gen_cases and vanishing:
+            message = "Every requested channel has a vanishing event rate, so there is nothing to generate:\n" + "\n".join(
+                f"  - {reason} ({count} channel(s))" for reason, count in vanishing.items()
+            )
+            logger.error(message)
+            raise ValueError(message)
 
         if not self.gen_cases:
             # Previously this returned an empty list and failed further downstream with a
@@ -725,6 +749,14 @@ class GenLauncher:
 
         # Merge the simulation dataframes from each MC case
         self.df = dn.MC.get_merged_MC_output([mc.get_MC_events() for mc in self.gen_cases])
+
+        # A channel that passed the checks on its couplings can still integrate to zero (e.g., a flux
+        # that vanishes where the cross section does not). Without events there is nothing to return.
+        rates = np.nan_to_num(self.df["w_event_rate"].to_numpy(dtype=float))
+        if not np.any(rates > 0):
+            message = "The event rate of every generated channel is zero. No events were generated."
+            logger.error(message)
+            raise RuntimeError(message)
 
         # scramble events for minimum bias
         self._drop_zero_weight_samples()

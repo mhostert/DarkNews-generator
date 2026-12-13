@@ -124,10 +124,6 @@ class HNLModel:
         self._spectrum += f"\n\t{self.n_HNLs} {self.HNLtype} heavy neutrino(s)."
 
     def _update_spectrum(self):
-        # mass mixing between Z' and Z
-        # NOT YET FUNCTIONAL
-        self.is_mass_mixed = hasattr(self, "epsilonZ") and self.epsilonZ != 0.0
-
         self.has_Zboson_coupling = np.any(self.c_aj[3:, :] != 0)
         if self.has_Zboson_coupling:
             self._spectrum += f"\n\t{np.sum(self.c_aj[3:, :] != 0)} non-zero Z boson coupling(s) beyond the SM."
@@ -223,12 +219,15 @@ class GenericHNLModel(HNLModel):
         self.d_56 = 0.0
         self.d_66 = 0.0
 
-        self.ceV = 0.0
-        self.ceA = 0.0
-        self.cuV = 0.0
-        self.cuA = 0.0
-        self.cdV = 0.0
-        self.cdA = 0.0
+        # Z couplings of the charged fermions, fbar gamma^mu (cV - cA gamma5) f: Standard Model values
+        # by default, (g / 2 c_W) (T3 - 2 Q s_W^2) and (g / 2 c_W) T3.
+        _weak_vertex = const.gweak / const.cw / 2.0
+        self.ceV = _weak_vertex * (-0.5 + 2 * const.s2w)
+        self.ceA = _weak_vertex * (-0.5)
+        self.cuV = _weak_vertex * (0.5 - 4 * const.s2w / 3.0)
+        self.cuA = _weak_vertex * 0.5
+        self.cdV = _weak_vertex * (-0.5 + 2 * const.s2w / 3.0)
+        self.cdA = _weak_vertex * (-0.5)
 
         self.deV = 0.0
         self.deA = 0.0
@@ -594,19 +593,6 @@ class ThreePortalModel(HNLModel):
         # d^{ij} ~ (g/2c_W) (U_{\alpha i}^* U_{\alpha j} ( s_W \chi  - \beta)) + U_{Di}^* U_{Dj} g_X Q_X
         self.d_ij = self._weak_vertex * self.C_weak * self._g_dark_correction + self.D_dark * self.gD
 
-        # c_aj (3 x 3)
-        #   columns: 0 - e, 1 - mu, 2 -tau
-        #   rows: 0 - N4, 1 - N5, 2 - N6
-        self.c_aj = (
-            # Z coupling to J_NC^[e, mu, tau]
-            self._weak_vertex
-            * np.dot(np.diag(1 - self.UahUah_mass_summed), self.Uactive_heavy)
-            * self._g_weak_correction  # Z coupling to J_dark^[d, ..., d^{n_dark_flavors}]
-            + np.dot(np.diag(-self.UahUDh_mass_summed), self.UD_heavy) * self._gschi
-        )
-        self.c_aj = np.hstack((np.diag([1, 1, 1]), self.c_aj))
-        self.c_aj = np.vstack((self.c_aj, self.c_ij[3:]))
-
         # Leptonic mixing matrix with all zeros except the active and dark sub-blocks
         Ulep_active_only = np.kron(np.diag([1, 0]), self.Ulep[:3, :3])
         Ulep_dark_only = np.diag(6 * [0])
@@ -616,35 +602,30 @@ class ThreePortalModel(HNLModel):
         # sqrt( 1- Sum_i=4^6 |U_ai|^2)
         # self.le_state_norms = np.sqrt(1 - np.sum((self.Ulep.conjugate()*self.Ulep)[:,3:], axis=1))
 
-        # Z coupling of between LOW-ENERGY flavor states and the mass eigenstates
-        # c_aj (n x n) using unitarity and rotating one index to flavor basis
-        #   columns: mass eigenstate indices
+        # Z and Z' couplings between the LOW-ENERGY flavor states and the mass eigenstates,
+        # c_aj and d_aj (n x n):
         #   rows: flavors (0 - e, 1 - mu, 2 - tau, 3 - dark_flavor1, 4 - dark_flavor2 or sterile, 4 - dark_flavor3 or sterile)
-        self.c_aj = self._weak_vertex * self._g_weak_correction * (Ulep_active_only - np.dot(self.Ulep[:, :3], self.C_weak[:3])) + self._gschi * (
-            Ulep_dark_only - np.dot(self.Ulep[:, 3:], self.D_dark[3:])
-        )
+        #   columns: mass eigenstate indices
+        #
+        # The active flavors couple to the Z through C_ij = sum_alpha U*_{alpha i} U_{alpha j} and the
+        # dark flavor to the Z' through D_ij = U*_{D i} U_{D j}. Unitarity gives C_ij + D_ij = delta_ij,
+        # so that the light-heavy entries of the two have OPPOSITE signs: for the light state alpha and
+        # the heavy state N,
+        #
+        #     C_{alpha N} = + U_{alpha N} ,        D_{alpha N} = - U_{alpha N} |U_{D N}|^2 ,
+        #
+        # to leading order in the active-heavy mixing. The relative sign sets the Z-Z' interference
+        # in upscattering and in decays. Before version 1.1 both entries were negative.
+        active_part = np.array(Ulep_active_only - np.dot(self.Ulep[:, :3], self.C_weak[:3]), dtype=float)
+        active_part[:3, 3:] *= -1
+        dark_part = Ulep_dark_only - np.dot(self.Ulep[:, 3:], self.D_dark[3:])
+
+        self.c_aj = self._weak_vertex * self._g_weak_correction * active_part + self._gschi * dark_part
         self.c_aj[3:, 3:] = self.c_ij[3:, 3:]
 
-        # self.d_aj = (
-        #     # Z' coupling to J_NC^[e, mu, tau]
-        #     self._weak_vertex * np.dot(np.diag(1 - self.UahUah_mass_summed), self.Uactive_heavy) * self._g_dark_correction\
-        #     # Z' coupling to J_dark^[d, ..., d^{n_dark_flavors}]
-        #     + np.dot(np.diag(-self.UahUDh_mass_summed), self.UD_heavy) * self.gD
-        # )
-        # self.d_aj = np.hstack((np.diag([1, 1, 1]), self.d_aj))
-        # self.d_aj = np.vstack((self.d_aj, self.d_ij[3:]))
-
-        # Z' coupling of between LOW-ENERGY flavor states and the mass eigenstates for the LL, LH, HL sub-blocks of the matrix
-        # d_aj (n x n) using unitarity and rotating one index to flavor basis
-        #   columns: mass eigenstate indices
-        #   rows: flavors (0 - e, 1 - mu, 2 - tau, 3 - dark_flavor1, 4 - dark_flavor2 or sterile, 4 - dark_flavor3 or sterile)
-        self.d_aj = self._weak_vertex * self._g_dark_correction * (Ulep_active_only - np.dot(self.Ulep[:, :3], self.C_weak[:3])) + self.gD * (
-            Ulep_dark_only - np.dot(self.Ulep[:, 3:], self.D_dark[3:])
-        )
+        self.d_aj = self._weak_vertex * self._g_dark_correction * active_part + self.gD * dark_part
         # now we make the HH subblock couple like genuine mass states
         self.d_aj[3:, 3:] = self.d_ij[3:, 3:]
-
-        self.dlight = 0.0
 
         # ########################
         # Scalar couplings
@@ -678,187 +659,3 @@ class ThreePortalModel(HNLModel):
 
         self._update_spectrum()
 
-
-# For complete HNL decay rates
-"""
-    def compute_rates(self):
-
-            ## FIX ME -- GENERALIZE TO N5 and N6
-            ##################
-            # Neutrino 4
-            mh = self.m4
-            rates = {}
-            neutrinos = [lp.nu_e, lp.nu_mu, lp.nu_tau]
-
-            # channels with 3 neutrinos in final state
-            rates['nu_nu_nu'] = 0.0
-            for nu_a in neutrinos:
-                rates['nu_nu_nu'] += dr.nui_nuj_nuk_nuk(self, const.N4, nu_a)
-
-            # channels with 1 neutrino in final states
-            rates['nu_gamma'] = 0
-            rates['nu_e_e'] = 0
-            rates['nu_mu_mu'] = 0
-            rates['nu_e_mu'] = 0
-            rates['nu_pi'] = 0
-            rates['nu_eta'] = 0
-            rates['e_pi'] = 0
-            rates['e_K'] = 0
-            rates['mu_pi'] = 0
-            rates['mu_K'] = 0
-
-            for nu_a in neutrinos:          # nu gamma
-                rates['nu_gamma'] += dr.nui_nuj_gamma(self, const.N4, nu_a)
-                # dileptons -- already contains the Delta L = 2 channel
-                if mh > 2*lp.e_minus.mass/1e3:
-                    rates['nu_e_e'] += dr.nui_nuj_ell1_ell2(self, const.N4, nu_a, lp.e_minus, lp.e_plus)
-                if mh > lp.e_minus.mass/1e3 + lp.mu_minus.mass/1e3:
-                    rates['nu_e_mu'] += dr.nui_nuj_ell1_ell2(self, const.N4, nu_a, lp.e_minus, lp.mu_plus)
-                    rates['nu_e_mu'] += dr.nui_nuj_ell1_ell2(self, const.N4, nu_a, lp.mu_minus, lp.e_plus)
-                if mh > 2*lp.mu_minus.mass/1e3:
-                    rates['nu_mu_mu'] += dr.nui_nuj_ell1_ell2(self, const.N4, nu_a, lp.mu_minus, lp.mu_plus)
-                # pseudoscalar -- neutral current
-                if mh > lp.pi_0.mass/1e3:
-                    rates['nu_pi'] += dr.nui_nu_P(self, const.N4, nu_a, lp.pi_0)
-                if mh > lp.eta.mass/1e3:
-                    rates['nu_eta'] += dr.nui_nu_P(self, const.N4, nu_a, lp.eta)
-
-            # CC-only channels
-            # pseudoscalar -- factor of 2 for delta L=2 channel
-            if mh > lp.e_minus.mass/1e3+lp.pi_plus.mass/1e3:
-                rates['e_pi'] = dr.nui_l_P(self, const.N4, lp.e_minus, lp.pi_plus)
-            if mh > lp.e_minus.mass/1e3+lp.K_plus.mass/1e3:
-                rates['e_K'] = dr.nui_l_P(self, const.N4, lp.e_minus, lp.K_plus)
-
-            # pseudoscalar -- already contain the Delta L = 2 channel
-            if mh > lp.mu_minus.mass/1e3+lp.pi_plus.mass/1e3:
-                rates['mu_pi'] = dr.nui_l_P(self, const.N4, lp.mu_minus, lp.pi_plus)
-            if mh > lp.mu_minus.mass/1e3+lp.K_plus.mass/1e3:
-                rates['mu_K'] = dr.nui_l_P(self, const.N4, lp.mu_minus, lp.K_plus)
-
-            self.rates = rates
-
-            # total decay rate
-            self.rate_total = sum(self.rates.values())
-
-            # total decay rate
-            self.lifetime = const.get_decay_rate_in_s(self.rate_total)
-            self.ctau0 = const.get_decay_rate_in_cm(self.rate_total)
-
-            # Branchin ratios
-            brs = {}
-            for channel in self.rates.keys():
-                brs[channel] = self.rates[channel]/self.rate_total
-            self.brs = brs
-
-
-class HNLparticle():
-
-    def __init__(self, this_hnl, bsm_model):
-
-        self.this_hnl = this_hnl
-        self.bsm_model = bsm_model
-
-        # Dirac or Majorana
-        self.HNLtype    = bsm_model.HNLtype
-
-        self.mHNL = bsm_model.masses[get_HNL_index(this_hnl)]
-
-
-    def _setup_rates(self):
-
-        self.rates = {}
-        self.daughter_neutrinos = self.bsm_model.nu_spectrum[:pdg.get_HNL_index(self.this_hnl)]
-
-
-        # Setting all decay BRs to 0
-        for nu_i in self.daughter_neutrinos:
-            for nu_j in self.daughter_neutrinos:
-                for nu_k in self.daughter_neutrinos:
-                    self.rates[f'{nu_i.name}_{nu_j.name}_{nu_k.name}'] = 0
-            self.rates[f'{nu_i.name}_{lp.gamma.name}']                     = 0
-            self.rates[f'{nu_i.name}_{lp.e_plus.name}_{lp.e_minus.name}']  = 0
-            self.rates[f'{nu_i.name}_{lp.mu_plus.name}_{lp.e_minus.name}'] = 0
-            self.rates[f'{nu_i.name}_{lp.e_plus.name}_{lp.mu_minus.name}'] = 0
-            self.rates[f'{nu_i.name}_{mu_plus.name}_{mu_minus.name}']      = 0
-            self.rates[f'{nu_i.name}_{lp.pi_0.name}']                      = 0
-            self.rates[f'{nu_i.name}_{lp.eta.name}']                       = 0
-            self.rates[f'{lp.e_minus.name}_{lp.pi_plus.name}']             = 0
-            self.rates[f'{lp.e_plus.name}_{lp.pi_minus.name}']             = 0
-            self.rates[f'{lp.e_minus.name}_{lp.K_plus.name}']              = 0
-            self.rates[f'{lp.e_plus.name}_{lp.K_minus.name}']              = 0
-            self.rates[f'{lp.mu_minus.name}_{lp.pi_plus.name}']            = 0
-            self.rates[f'{lp.mu_plus.name}_{lp.pi_minus.name}']            = 0
-            self.rates[f'{lp.mu_minus.name}_{lp.K_plus.name}']             = 0
-            self.rates[f'{lp.mu_plus.name}_{lp.K_minus.name}']             = 0
-
-
-    def compute_rates(self):
-
-
-        #################
-        mh = self.mHNL
-
-        # channels with 3 neutrinos in final state
-        for nu_i in self.daughter_neutrinos:
-            for nu_j in self.daughter_neutrinos:
-                for nu_k in self.daughter_neutrinos:
-                    self.rates[f'{nu_i.name}_{nu_j.name}_{nu_k.name}'] += dr.new_nuh_nui_nuj_nuk(
-                                                                    self.bsm_model,
-                                                                    initial_neutrino=self.particle,
-                                                                    final_neutrinoi=nu_a,
-                                                                    final_neutrinoj=nu_b,
-                                                                    final_neutrinok=nu_c)
-        for nu_i in self.daughter_neutrinos:
-            # nu gamma
-            self.rates[f'{nu_i.name}_{lp.gamma.name}'] += dr.nui_nuj_gamma(self.bsm_model, self.this_hnl, nu_i)
-            # dileptons -- already contains the Delta L = 2 channel
-            # e+e-
-            if mh > 2*lp.e_minus.mass/1e3:
-                self.rates[f'{nu_i.name}_{lp.e_plus.name}_{lp.e_minus.name}'] += dr.nui_nuj_ell1_ell2(self.bsm_model, self.this_hnl, nu_i, lp.e_minus, lp.e_plus)
-            # e+ mu- and # e- mu+
-            if mh > lp.e_minus.mass/1e3 + lp.mu_minus.mass/1e3:
-                self.rates[f'{nu_i.name}_{lp.mu_plus.name}_{lp.e_minus.name}'] += dr.nui_nuj_ell1_ell2(self.bsm_model, self.this_hnl, nu_i, lp.e_minus, lp.mu_plus)
-                self.rates[f'{nu_i.name}_{lp.e_plus.name}_{lp.mu_minus.name}'] += dr.nui_nuj_ell1_ell2(self.bsm_model, self.this_hnl, nu_i, lp.mu_minus, lp.e_plus)
-            # mu+ mu-
-            if mh > 2*lp.mu_minus.mass/1e3:
-                self.rates[f'{nu_i.name}_{mu_plus.name}_{mu_minus.name}'] += dr.nui_nuj_ell1_ell2(self.bsm_model, self.this_hnl, nu_i, lp.mu_minus, lp.mu_plus)
-            # pseudoscalar -- neutral current
-            if mh > lp.pi_0.mass/1e3:
-                self.rates[f'{nu_i.name}_{lp.pi_0.name}'] += dr.nui_nu_P(self.bsm_model, self.this_hnl, nu_i, lp.pi_0)
-            if mh > lp.eta.mass/1e3:
-                self.rates[f'{nu_i.name}_{lp.eta.name}'] += dr.nui_nu_P(self.bsm_model, self.this_hnl, nu_i, lp.eta)
-
-
-        # CC-only channels
-        # pseudoscalar
-        if mh > lp.e_minus.mass/1e3+lp.pi_plus.mass/1e3:
-            self.rates[f'{lp.e_minus.name}_{lp.pi_plus.name}'] = nui_l_P(self.bsm_model, self.this_hnl, lp.e_minus, lp.pi_plus)
-            self.rates[f'{lp.e_plus.name}_{lp.pi_minus.name}'] = nui_l_P(self.bsm_model, self.this_hnl, lp.e_plus, lp.pi_minus)
-        if mh > lp.e_minus.mass/1e3+lp.K_plus.mass/1e3:
-            self.rates[f'{lp.e_minus.name}_{lp.K_plus.name}'] = nui_l_P(self.bsm_model, self.this_hnl, lp.e_minus, lp.K_plus)
-            self.rates[f'{lp.e_plus.name}_{lp.K_minus.name}'] = nui_l_P(self.bsm_model, self.this_hnl, lp.e_plus, lp.K_minus)
-
-        # pseudoscalar
-        if mh > lp.mu_minus.mass/1e3+lp.pi_plus.mass/1e3:
-            self.rates[f'{lp.mu_minus.name}_{lp.pi_plus.name}'] = nui_l_P(self.bsm_model, self.this_hnl, lp.mu_minus, lp.pi_plus)
-            self.rates[f'{lp.mu_plus.name}_{lp.pi_minus.name}'] = nui_l_P(self.bsm_model, self.this_hnl, lp.mu_plus, lp.pi_minus)
-        if mh > lp.mu_minus.mass/1e3+lp.K_plus.mass/1e3:
-            self.rates[f'{lp.mu_minus.name}_{lp.K_plus.name}'] = nui_l_P(self.bsm_model, self.this_hnl, lp.mu_minus, lp.K_plus)
-            self.rates[f'{lp.mu_plus.name}_{lp.K_minus.name}'] = nui_l_P(self.bsm_model, self.this_hnl, lp.mu_plus, lp.K_minus)
-
-
-        # total decay rate
-        self.rate_total = sum(self.rates.values())
-
-        # total decay rate
-        self.lifetime = const.get_decay_rate_in_s(self.rate_total)
-        self.ctau0 = const.get_decay_rate_in_cm(self.rate_total)
-
-        # branching ratios
-        brs = {}
-        for channel in self.rates.keys():
-            brs[channel] = self.rates[channel]/self.rate_total
-        self.brs = brs
-
-"""

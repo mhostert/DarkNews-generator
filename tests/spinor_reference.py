@@ -16,7 +16,7 @@ The Lagrangian, for a left-handed light neutrino nu and a heavy neutral lepton N
     t  Nbar sigma^{mu nu} P_L nu  F_{mu nu}     t  nubar sigma^{mu nu} P_R N  F_{mu nu}
 
 with t = mu_tr/2 (vertex 2 t sigma^{mu nu} q_nu), charged leptons coupling as
-lbar gamma^mu (gV - gA gamma5) l and lbar (gS + gP gamma5) l, and the charged current
+lbar gamma^mu (gV - gA gamma5) l and lbar (gS + i gP gamma5) l, and the charged current
 (g/sqrt2) lbar gamma^mu P_L N W_mu. For a Majorana N both an operator and its conjugate
 reach the same final state, which turns the neutral-lepton vertices into
 d (gamma P_L - gamma P_R), s (P_R + P_L) and t (sigma P_R - sigma P_L) for real couplings.
@@ -191,19 +191,24 @@ def amp_vector_exchange(gN, MV, gV, gA, majorana, longitudinal=True):
 def amp_scalar_exchange(gN, MS, gS, gP, majorana):
     def amp(u1, ub2, v3, ub4, k1, k2, k3, k4):
         q = k2 + k3
-        return (ub4 @ vertex_scalar(gN, majorana) @ u1) * (ub2 @ (gS * ONE + gP * G5) @ v3) / (mdot(q, q) - MS**2)
+        return (ub4 @ vertex_scalar(gN, majorana) @ u1) * (ub2 @ (gS * ONE + 1j * gP * G5) @ v3) / (mdot(q, q) - MS**2)
 
     return amp
 
 
 def amp_dipole(t, e, majorana):
-    """Virtual photon: [ubar4 2 t sigma^{mu nu} q_nu P_R u1] (1/q^2) e [ubar2 gamma_mu v3]."""
+    """Virtual photon: i [ubar4 2 t sigma^{mu nu} q_nu P_R u1] (1/q^2) e [ubar2 gamma_mu v3].
+
+    The factor of i relative to the vector and scalar exchanges follows from t sigma^{mu nu} F_{mu nu}:
+    the derivative in F_{mu nu} gives i q. It drops out of the squared dipole term and sets the
+    interference of the dipole with the other diagrams.
+    """
 
     def amp(u1, ub2, v3, ub4, k1, k2, k3, k4):
         q = k2 + k3
         JN = [ub4 @ G @ u1 for G in vertex_dipole(t, q, majorana)]
         JL = [ub2 @ g @ v3 for g in GAM]
-        return e * contract(JN, JL) / mdot(q, q)
+        return 1j * e * contract(JN, JL) / mdot(q, q)
 
     return amp
 
@@ -266,8 +271,10 @@ def three_body_point(masses, rng):
 def three_body_variables(masses, k2, k3, k4):
     """[t, u, v, c3, phi34] as diff_gamma_Ni_to_Nj_ell_ell takes them, MEASURED from the momenta.
 
-    t = m23^2, u = m24^2, c3 = cosine of l+ with z. The rate depends on phi34 only through
-    the polar angle of N', c4 = c3 c34 - s3 s34 cos(phi34), which is inverted here.
+    t = m23^2, u = m24^2, c3 = cosine of l+ with z, and phi34 the azimuth of k4 about k3 from the
+    plane of z and k3. The polar angle of N' gives its cosine, c4 = c3 c34 - s3 s34 cos(phi34), and
+    the triple product z.(k3 x k4) = |k3| |k4| s3 s34 sin(phi34) gives its sign. The sign matters
+    only for couplings with a relative phase, through the T-odd term of the rate.
     """
     m1, m2, m3, m4 = masses
     t = mdot(k2 + k3, k2 + k3)
@@ -276,7 +283,8 @@ def three_body_variables(masses, k2, k3, k4):
     c3, c4 = k3[3] / p3, k4[3] / p4
     c34 = k3[1:] @ k4[1:] / (p3 * p4)
     cphi = np.clip((c3 * c34 - c4) / np.sqrt((1 - c3**2) * (1 - c34**2)), -1, 1)
-    return [np.array([x]) for x in (t, uu, m1**2 + m2**2 + m3**2 + m4**2 - t - uu, c3, np.arccos(cphi))]
+    phi34 = np.copysign(np.arccos(cphi), np.cross(k3[1:], k4[1:])[2])
+    return [np.array([x]) for x in (t, uu, m1**2 + m2**2 + m3**2 + m4**2 - t - uu, c3, phi34)]
 
 
 # ---------------------------------------------------------------------------------------
@@ -327,8 +335,9 @@ def v_helicity(p, m, h):
 def upscattering_vector_sum(terms, form_factors, Enu, M, mN, Q2, h, antineutrino=False):
     """dsigma/dQ2 in GeV^-4 for a coherent SUM of vector exchanges, with nucleon form factors.
 
-    terms: list of (lepton coupling, mediator mass, hadron coupling, "EM" or "NC"), each an
-    amplitude  c [Nbar gamma^mu P_L nu] (-1/(q^2 - m^2)) g [fbar Gamma_mu f]  with
+    terms: list of (lepton coupling, mediator mass, hadron coupling, "EM" or "NC") or of the same
+    with a fifth entry True to keep the q_mu q_nu / m^2 term of the propagator, each an
+    amplitude  c [Nbar gamma^mu P_L nu] (-(g_mu_nu - q_mu q_nu / m^2)/(q^2 - m^2)) g [fbar Gamma^nu f]  with
         Gamma_EM = gamma_mu F1_EM + i sigma_{mu nu} q^nu F2_EM / 2M
         Gamma_NC = gamma_mu F1_NC + i sigma_{mu nu} q^nu F2_NC / 2M - gamma_mu gamma5 F3_NC.
     form_factors: dict with F1_EM, F2_EM, F1_NC, F2_NC, F3_NC (constants).
@@ -360,8 +369,97 @@ def upscattering_vector_sum(terms, form_factors, Enu, M, mN, Q2, h, antineutrino
                 "EM": [ub4 @ (ff["F1_EM"] * GAM[m] + 1j * ff["F2_EM"] * S[m] / (2 * M)) @ u2 for m in range(4)],
                 "NC": [ub4 @ (ff["F1_NC"] * GAM[m] + 1j * ff["F2_NC"] * S[m] / (2 * M) - ff["F3_NC"] * GAM[m] @ G5) @ u2 for m in range(4)],
             }
-            total += abs(sum(-cl * gh * contract(JN, H[kind]) / (q2 - mass**2) for cl, mass, gh, kind in terms)) ** 2
+            amplitude = 0.0
+            for cl, mass, gh, kind, *longitudinal in terms:
+                # an antineutrino is produced through the Hermitian-conjugate operator
+                cl = np.conj(cl) if antineutrino else cl
+                current = contract(JN, H[kind])
+                if longitudinal and longitudinal[0]:
+                    current = current - sum(ql[m] * JN[m] for m in range(4)) * sum(ql[m] * H[kind][m] for m in range(4)) / mass**2
+                amplitude += -cl * gh * current / (q2 - mass**2)
+            total += abs(amplitude) ** 2
     return 0.5 * total / (16 * np.pi * (s - M * M) ** 2)
 
 
 self_check()
+
+
+# ---------------------------------------------------------------------------------------
+# Neutrinos versus antineutrinos, from the operators themselves
+# ---------------------------------------------------------------------------------------
+def upscattering_all_portals(lepton, target, masses, Enu, M, mN, Q2, h, antineutrino=False, e=0.0):
+    """dsigma/dQ2 in GeV^-4 on a point-like target with Z, Z', scalar, and dipole exchange together.
+
+    lepton = dict(c=, d=, s=, t=) are the coefficients of Nbar gamma^mu P_L nu Z_mu, the same for the
+    Z', Nbar P_L nu h', and Nbar sigma^{mu nu} P_L nu F_{mu nu}. A neutrino is upscattered by these
+    operators. An antineutrino is upscattered by their Hermitian conjugates,
+
+        c* nubar gamma^mu P_L N,    s* nubar P_R N,    t* nubar sigma^{mu nu} P_R N F_{mu nu},
+
+    with v spinors on the lepton line. target = dict(cV, cA, dV, dA, dS, dP, charge) are the couplings
+    fbar gamma^mu (gV - gA gamma5) f, fbar (dS + i dP gamma5) f, and the electric charge in units of e.
+    masses = dict(Z=, Zprime=, scalar=). h is the physical helicity of the N or Nbar in the CM frame.
+    """
+    s = M * M + 2 * M * Enu
+    rs = np.sqrt(s)
+    E1, E3 = (s - M * M) / (2 * rs), (s + mN**2 - M * M) / (2 * rs)
+    p3 = np.sqrt(E3**2 - mN**2)
+    c = (-Q2 - mN**2 + 2 * E1 * E3) / (2 * E1 * p3)
+    k1, k2 = np.array([E1, 0, 0, E1]), np.array([rs - E1, 0, 0, -E1])
+    k3 = np.array([E3, p3 * np.sqrt(1 - c * c), 0, p3 * c])
+    k4 = k1 + k2 - k3
+    q = k1 - k3
+    q2 = mdot(q, q)
+    ql = lower(q)
+    S = [sum(SIGMA[m][n] * ql[n] for n in range(4)) for m in range(4)]
+
+    if antineutrino:
+        vnu = bar(sum(v(k1, 0.0, a) for a in (1, -1))) @ PR  # the right-handed antineutrino
+        vN = v_helicity(k3, mN, h)
+        JV = [vnu @ g @ PL @ vN for g in GAM]
+        JS = vnu @ PR @ vN
+        JT = [vnu @ S[m] @ PR @ vN for m in range(4)]
+        cl, dl, sl, tl = (np.conj(lepton[x]) for x in "cdst")
+    else:
+        ubN, unu = bar(u_helicity(k3, mN, h)), PL @ u(k1, 0.0, -1)
+        JV = [ubN @ g @ unu for g in GAM]
+        JS = ubN @ unu
+        JT = [ubN @ S[m] @ unu for m in range(4)]
+        cl, dl, sl, tl = (lepton[x] for x in "cdst")
+
+    total = 0.0
+    for s2 in (1, -1):
+        for s4 in (1, -1):
+            ub4, u2 = bar(u(k4, M, s4)), u(k2, M, s2)
+            HZ = [ub4 @ g @ (target["cV"] * ONE - target["cA"] * G5) @ u2 for g in GAM]
+            HZp = [ub4 @ g @ (target["dV"] * ONE - target["dA"] * G5) @ u2 for g in GAM]
+            HS = ub4 @ (target["dS"] * ONE + 1j * target["dP"] * G5) @ u2
+            Hgamma = [target["charge"] * ub4 @ g @ u2 for g in GAM]
+            amp = cl * contract(JV, HZ) / (q2 - masses["Z"] ** 2) + dl * contract(JV, HZp) / (q2 - masses["Zprime"] ** 2)
+            amp += -sl * JS * HS / (q2 - masses["scalar"] ** 2)
+            amp += 2j * tl * e * contract(JT, Hgamma) / q2
+            total += abs(amp) ** 2
+    return 0.5 * total / (16 * np.pi * (s - M * M) ** 2)
+
+
+def antiparticle_three_body_rate(gN, MV, gV, gA, sN, MS, gS, masses, k_minus, k_plus, k4, h):
+    """dGamma of a Dirac Nbar of helicity h at rest -> l-(k_minus) l+(k_plus) nubar(k4), through the
+    Hermitian conjugates of the decay operators of the N: g* Nbar gamma^mu P_L nu and s* Nbar P_L nu.
+    The Z' propagator keeps its q_mu q_nu / M^2 term. Same normalization as three_body_rate."""
+    m1, m_minus, m_plus, m4 = masses
+    k1 = np.array([m1, 0, 0, 0.0])
+    vb1 = bar(1j * GAM[2] @ u(k1, m1, h).conj())  # charge conjugate of the particle spinor of spin h
+    q = k_minus + k_plus
+    ql = lower(q)
+    total = 0.0
+    for sm in (1, -1):
+        for sp in (1, -1):
+            for s4 in (1, -1):
+                v4 = v(k4, m4, s4)
+                ubm, vp = bar(u(k_minus, m_minus, sm)), v(k_plus, m_plus, sp)
+                JN = [np.conj(gN) * vb1 @ g @ PL @ v4 for g in GAM]
+                JL = [ubm @ g @ (gV * ONE - gA * G5) @ vp for g in GAM]
+                amp = -(contract(JN, JL) - sum(ql[m] * JN[m] for m in range(4)) * sum(ql[m] * JL[m] for m in range(4)) / MV**2) / (mdot(q, q) - MV**2)
+                amp += np.conj(sN) * (vb1 @ PL @ v4) * (ubm @ (gS * ONE) @ vp) / (mdot(q, q) - MS**2)
+                total += abs(amp) ** 2
+    return total / (2 * m1) * 2 * np.pi / (32 * m1**2 * (2 * np.pi) ** 5)

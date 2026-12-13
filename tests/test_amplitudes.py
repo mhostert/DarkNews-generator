@@ -18,7 +18,7 @@ anywhere. It is also fast (well under a second), because nothing is integrated.
 
 Coverage is enforced, not assumed: test_every_diagram_is_exercised checks that each
 implemented squared/interference term is actually non-zero somewhere in the reference
-set. Six of the eleven were dead until the mass_mixed and full_portal cases were added.
+set.
 
 Regenerating
 ------------
@@ -34,6 +34,7 @@ import numpy as np
 import pytest
 
 import DarkNews as dn
+from DarkNews import phase_space
 
 from .helpers import assert_all, soft_assert
 
@@ -53,6 +54,20 @@ RTOL = 1e-10
 # below FLOOR of the helicity-summed cross section are not tested.
 FLOOR = 1e-12
 
+# The dipole amplitudes on a neutron (F1 = 0, so the F2 term is all there is) are a difference of
+# terms that cancel as M^2 / s. A 60-digit evaluation of the kernel shows that double precision
+# keeps 1e-11 of the helicity-summed cross section at 20 GeV, 2e-6 at 500 GeV, and 2e-3 at 1e5 GeV,
+# for the Python and for the compiled kernels alike. The two order the operations differently, so
+# they differ from each other, and from the stored values, by that much. Digits below this
+# accuracy are not tested at these points. A form of the amplitudes that is stable at high
+# energy would remove the exception.
+KERNEL_ROUNDOFF = {"500": 1e-5, "100000": 1e-2}
+
+
+def _kernel_roundoff(case, regime, energy):
+    return KERNEL_ROUNDOFF.get(energy, 0.0) if regime == "n-el" and case in ("dipole", "full_portal") else 0.0
+
+
 # Must stay in sync with generate_amplitude_references.py.
 CASES = {
     "dipole": dict(name="dipole", m4=0.200, mu_tr_mu4=2e-6),
@@ -61,12 +76,10 @@ CASES = {
     "scalar_heavy": dict(name="scalar_h", m4=0.200, s_mu4=1e-3, Umu4=0.0, theta=1e-3, mhprime=1.25, epsilon=0.0, gD=0.0),
     "scalar_light": dict(name="scalar_l", m4=0.200, s_mu4=1e-3, Umu4=0.0, theta=1e-3, mhprime=0.03, epsilon=0.0, gD=0.0),
     "generic": dict(name="generic", m4=0.200, d_mu4=1e-3, c_mu4=1e-3, s_mu4=1e-3, mzprime=1.25, mhprime=1.25),
-    # Z-Z' MASS mixing: the only way to reach MassMix_SQR / MassMix_NC_inter /
-    # KinMix_MassMix_inter, which epsilonZ = 0 leaves identically zero.
+    # Z-Z' MASS mixing: gives the Z' an axial coupling to quarks, which kinetic mixing alone does not.
     "mass_mixed": dict(name="mass_mixed", m4=0.200, epsilon=1e-3, epsilonZ=1e-3, Umu4=1e-3, mzprime=1.25),
-    # every portal on at once -- the scalar interference terms (Scalar_NC_inter,
-    # Scalar_KinMix_inter, Scalar_MassMix_inter) need a scalar coupling AND a
-    # vector/NC partner simultaneously, which the scalar-only cases above switch off.
+    # every portal on at once -- the interference terms need two portals simultaneously,
+    # which the single-portal cases above switch off.
     "full_portal": dict(
         name="full_portal",
         m4=0.200,
@@ -89,8 +102,11 @@ def _load_references():
         return json.load(f)
 
 
-def _evaluate(case, target_name, regime, helicity, projectile, Enu, q2_fractions):
-    """Recompute one reference point. Returns None if the point is not physical."""
+def _evaluate(case, target_name, regime, helicity, projectile, Enu, q2_fractions, limits=phase_space):
+    """Recompute one reference point. Returns None if the point is not physical.
+
+    The Q2 points are fractions of the range given by `limits`, the module with the Q2 limits.
+    """
     model = dn.model.ThreePortalModel(**CASES[case])
     proc = dn.UpscatteringProcess(
         nu_projectile=getattr(dn.pdg, projectile),
@@ -103,8 +119,8 @@ def _evaluate(case, target_name, regime, helicity, projectile, Enu, q2_fractions
     if Enu < proc.Ethreshold:
         return None
     M = proc.target.mass
-    q2min = dn.phase_space.upscattering_Q2min(Enu, proc.m_ups, M)
-    q2max = dn.phase_space.upscattering_Q2max(Enu, proc.m_ups, M)
+    q2min = float(limits.upscattering_Q2min(Enu, proc.m_ups, M))
+    q2max = float(limits.upscattering_Q2max(Enu, proc.m_ups, M))
     if not np.isfinite(q2min) or not np.isfinite(q2max) or q2max <= q2min:
         return None
     Q2 = np.array([q2min * (q2max / q2min) ** f for f in q2_fractions])
@@ -182,24 +198,22 @@ ALL_DIAGRAMS = (
     "TMM_SQR",
     "NC_SQR",
     "KinMix_SQR",
-    "MassMix_SQR",
     "Scalar_SQR",
     "KinMix_NC_inter",
-    "MassMix_NC_inter",
-    "KinMix_MassMix_inter",
     "Scalar_NC_inter",
     "Scalar_KinMix_inter",
-    "Scalar_MassMix_inter",
+    "TMM_NC_inter",
+    "TMM_KinMix_inter",
+    "Scalar_TMM_inter",
 )
 
 
 def test_every_diagram_is_exercised():
     """Each implemented diagram must be non-zero for at least one reference case.
 
-    A regression net that never evaluates a diagram cannot detect a bug in it. Six of
-    these were dead before the mass_mixed and full_portal cases were added: the
-    MassMix terms need epsilonZ != 0, and the Scalar interference terms need a scalar
-    coupling and a vector/NC partner switched on simultaneously.
+    A regression net that never evaluates a diagram cannot detect a bug in it. The
+    interference terms need two portals switched on simultaneously, which the
+    full_portal case provides.
     """
     target = dn.detector.NuclearTarget("C12")
     Enu = 20.0
@@ -260,7 +274,7 @@ def test_amplitudes_match_reference_values():
             continue
         other = "flipping" if helicity == "conserving" else "conserving"
         partner = np.abs(np.asarray(references["|".join([case, target_name, regime, other, projectile, energy])], dtype=float))
-        allowed = RTOL * np.abs(expected_arr) + FLOOR * (np.abs(expected_arr) + partner)
+        allowed = RTOL * np.abs(expected_arr) + (FLOOR + _kernel_roundoff(case, regime, energy)) * (np.abs(expected_arr) + partner)
         excess = np.abs(got - expected_arr) - allowed
         if not np.all(np.isfinite(got)):
             failures.append(f"{key}: produced non-finite values {got}")
@@ -372,39 +386,22 @@ def test_differential_xsec_integrates_to_the_total(case, regime, helicity):
 # ---------------------------------------------------------------------------------------
 # The production vertices, against explicit spinors
 # ---------------------------------------------------------------------------------------
-class _PointTarget:
-    """A point-like, unit-charge spin-1/2 target: no form factors, nothing to hide behind."""
+def _point_target(mass, coupling):
+    """A point-like spin-1/2 target of unit charge, with the same vector coupling to every mediator."""
+    from DarkNews.amplitudes import PointLikeTarget
 
-    Z = 1
-    is_nucleus, is_nucleon, is_proton, is_neutron = False, True, True, False
-
-    def __init__(self, mass):
-        self.mass = mass
-
-    def F1_EM(self, Q2):
-        return 1.0
-
-    def F2_EM(self, Q2):
-        return 0.0
-
-    def F1_NC(self, Q2):
-        return 1.0
-
-    def F2_NC(self, Q2):
-        return 0.0
-
-    def F3_NC(self, Q2):
-        return 0.0
+    return PointLikeTarget(mass, cV=coupling, dV=coupling, dS=coupling, charge=1.0)
 
 
 _PRODUCTION_PORTALS = {
-    # portal: (model kwargs, diagram, attribute holding the neutrino coupling, hadronic coupling attribute)
-    "dipole": (dict(mu_tr_mu4=1e-6, epsilon=0.0, gD=0.0, Umu4=0.0), "TMM_SQR", "Tij", None),
-    "vector": (dict(epsilon=1e-3, Umu4=1e-3, gD=1.0, mzprime=1.25), "KinMix_SQR", "Vij", "Vhad"),
-    "scalar": (dict(s_mu4=1e-3, theta=1e-3, mhprime=1.25, epsilon=0.0, gD=0.0, Umu4=0.0), "Scalar_SQR", "Sij", "Shad"),
+    # portal: (model kwargs, diagram, attribute holding the neutrino coupling)
+    "dipole": (dict(mu_tr_mu4=1e-6, epsilon=0.0, gD=0.0, Umu4=0.0), "TMM_SQR", "Tij"),
+    "vector": (dict(epsilon=1e-3, Umu4=1e-3, gD=1.0, mzprime=1.25), "KinMix_SQR", "Vij"),
+    "scalar": (dict(s_mu4=1e-3, theta=1e-3, mhprime=1.25, epsilon=0.0, gD=0.0, Umu4=0.0), "Scalar_SQR", "Sij"),
     # SM Z exchange through active-heavy mixing: c Nbar gamma^mu P_L nu Z_mu
-    "neutral current": (dict(Umu4=1e-2, epsilon=0.0, gD=0.0), "NC_SQR", "Cij", "Chad"),
+    "neutral current": (dict(Umu4=1e-2, epsilon=0.0, gD=0.0), "NC_SQR", "Cij"),
 }
+
 
 def _production_cases():
     for portal in _PRODUCTION_PORTALS:
@@ -432,7 +429,7 @@ def test_production_amplitudes_match_explicit_spinors(portal, hnltype, helicity,
 
     from . import spinor_reference as sr
 
-    model_kwargs, diagram, nu_attr, had_attr = _PRODUCTION_PORTALS[portal]
+    model_kwargs, diagram, nu_attr = _PRODUCTION_PORTALS[portal]
     M, mN = 0.938, 0.25
     model = dn.model.ThreePortalModel(m4=mN, HNLtype=hnltype, **model_kwargs)
     proc = copy.copy(
@@ -445,11 +442,8 @@ def test_production_amplitudes_match_explicit_spinors(portal, hnltype, helicity,
             helicity=helicity,
         )
     )
-    proc.target = _PointTarget(M)
-    hadron_coupling = const.eQED
-    if had_attr is not None:
-        hadron_coupling = 0.3
-        setattr(proc, had_attr, hadron_coupling)
+    hadron_coupling = const.eQED if portal == "dipole" else 0.3
+    proc.target = _point_target(M, 0.3)
     mediator_mass = {"dipole": 0.0, "vector": proc.mzprime, "scalar": proc.mhprime, "neutral current": const.MZBOSON}[portal]
     spinor_portal = "vector" if portal == "neutral current" else portal
 
@@ -472,28 +466,35 @@ def test_production_amplitudes_match_explicit_spinors(portal, hnltype, helicity,
 # The neutral-current family: Z, Z' through kinetic mixing, Z' through mass mixing
 # ---------------------------------------------------------------------------------------
 _NC_FORM_FACTORS = dict(F1_EM=0.9, F2_EM=1.6, F1_NC=0.4, F2_NC=1.1, F3_NC=0.63)
+_CHAD, _VHAD, _CPRIMEHAD = 0.3, 0.2, 0.15
 
 
 class _FormFactorTarget:
-    """Point-like target with constant, mutually different EM and NC form factors."""
+    """Target with constant, mutually different EM-like and NC-like form factors.
 
-    Z = 1
-    is_nucleus, is_nucleon, is_proton, is_neutron = False, True, True, False
+    The Z couples to the NC-like set. The Z' couples to the EM-like set with coupling `kinetic` and
+    to the NC-like set, which has an axial term, with coupling `mass`.
+    """
 
-    def __init__(self, mass):
+    def __init__(self, mass, kinetic, mass_mixing):
         self.mass = mass
+        self.kinetic, self.mass_mixing = kinetic, mass_mixing
 
+    def currents(self, Q2):
+        ff = _NC_FORM_FACTORS
+        em = np.array([ff["F1_EM"], ff["F2_EM"], 0.0, 0.0])
+        nc = np.array([ff["F1_NC"], ff["F2_NC"], ff["F3_NC"], 0.0])
+        return {"Z": tuple(_CHAD * nc), "Zprime": tuple(self.kinetic * em + self.mass_mixing * nc), "scalar": (0.0, 0.0), "photon": (0.0, 0.0)}
 
-for _name, _value in _NC_FORM_FACTORS.items():
-    setattr(_FormFactorTarget, _name, (lambda value: (lambda self, Q2: value))(_value))
 
 _NC_DIAGRAM_SETS = {
-    "Z": ["NC_SQR"],
-    "Z' mass mixing": ["MassMix_SQR"],
-    "Z + Z' kinetic": ["NC_SQR", "KinMix_SQR", "KinMix_NC_inter"],
-    "Z + Z' mass": ["NC_SQR", "MassMix_SQR", "MassMix_NC_inter"],
-    "Z' kinetic + Z' mass": ["KinMix_SQR", "MassMix_SQR", "KinMix_MassMix_inter"],
-    "all three": ["NC_SQR", "KinMix_SQR", "KinMix_NC_inter", "MassMix_SQR", "MassMix_NC_inter", "KinMix_MassMix_inter"],
+    # name: (diagrams, Z' coupling to the EM-like current, Z' coupling to the NC-like current)
+    "Z": (["NC_SQR"], _VHAD, _CPRIMEHAD),
+    "Z' vector": (["KinMix_SQR"], _VHAD, 0.0),
+    "Z' vector and axial": (["KinMix_SQR"], _VHAD, _CPRIMEHAD),
+    "Z + Z' vector": (["NC_SQR", "KinMix_SQR", "KinMix_NC_inter"], _VHAD, 0.0),
+    "Z + Z' axial": (["NC_SQR", "KinMix_SQR", "KinMix_NC_inter"], 0.0, _CPRIMEHAD),
+    "all three": (["NC_SQR", "KinMix_SQR", "KinMix_NC_inter"], _VHAD, _CPRIMEHAD),
 }
 
 
@@ -502,22 +503,11 @@ _NC_DIAGRAM_SETS = {
 @pytest.mark.parametrize("projectile", ["numu", "numubar"])
 @pytest.mark.parametrize("helicity, h", [("conserving", -1), ("flipping", +1)])
 def test_neutral_current_family_matches_explicit_spinors(diagram_set, hnltype, projectile, helicity, h):
-    """Z exchange, the two kinds of Z' exchange and all their interference, per helicity.
+    """Z exchange, Z' exchange with vector and axial couplings, and their interference, per helicity.
 
-    Three errors lived here, all invisible to golden values:
-
-    * for a MAJORANA HNL the five terms built on the hadronic neutral-current vertex had
-      their own expressions, in which the helicity-flipping piece equalled the Dirac
-      helicity-conserving one. Summing the two helicity cases counted Z-mediated
-      upscattering twice (2.000 x for coherent scattering). A nu_L beam produces Majorana
-      and Dirac HNLs at the same rate, so the terms are now defined once;
-    * the kinetic-mixing x mass-mixing interference carried the Z lepton coupling Cij in
-      place of a Z' coupling Vij, a constant factor Cij/Vij;
-    * the Z x mass-mixing interference mixed the EM and NC form factors.
-
-    The target carries Pauli (F2) and axial (F3) form factors, different for the EM and NC
-    currents, so every structure is exercised. For an antineutrino the cross section DarkNews
-    labels "conserving" is the one for an antiparticle of helicity +1, hence the flipped h.
+    The target carries Pauli (F2) and axial (F3) form factors, different for the two currents, so
+    every structure is exercised. For an antineutrino the cross section DarkNews labels
+    "conserving" is the one for an antiparticle of helicity +1, hence the flipped h.
     """
     import copy
 
@@ -526,10 +516,11 @@ def test_neutral_current_family_matches_explicit_spinors(diagram_set, hnltype, p
 
     from . import spinor_reference as sr
 
-    diagrams = _NC_DIAGRAM_SETS[diagram_set]
+    diagrams, kinetic, mass_mixing = _NC_DIAGRAM_SETS[diagram_set]
     anti = projectile == "numubar"
     M, mN = 0.938, 0.25
-    model = dn.model.ThreePortalModel(m4=mN, HNLtype=hnltype, epsilon=1e-3, epsilonZ=1e-3, Umu4=1e-3, mzprime=1.25)
+    # a light Z', where the longitudinal term is large, and complex couplings of the neutral leptons
+    model = dn.model.ThreePortalModel(m4=mN, HNLtype=hnltype, epsilon=1e-3, Umu4=1e-3, mzprime=0.1)
     proc = copy.copy(
         dn.UpscatteringProcess(
             nu_projectile=getattr(dn.pdg, projectile),
@@ -540,16 +531,16 @@ def test_neutral_current_family_matches_explicit_spinors(diagram_set, hnltype, p
             helicity=helicity,
         )
     )
-    proc.target = _FormFactorTarget(M)
-    proc.Chad, proc.Vhad, proc.Cprimehad = 0.3, 0.2, 0.15
+    proc.target = _FormFactorTarget(M, kinetic, mass_mixing)
+    proc.Cij, proc.Vij = proc.Cij * np.exp(0.4j), proc.Vij * np.exp(-1.1j)
 
     terms = []
-    if any(d.startswith("NC") or d.endswith("NC_inter") for d in diagrams):
-        terms.append((proc.Cij, const.MZBOSON, proc.Chad, "NC"))
-    if any("KinMix" in d for d in diagrams):
-        terms.append((proc.Vij, proc.mzprime, proc.Vhad, "EM"))
-    if any("MassMix" in d for d in diagrams):
-        terms.append((proc.Vij, proc.mzprime, proc.Cprimehad, "NC"))
+    if "NC_SQR" in diagrams:
+        terms.append((proc.Cij, const.MZBOSON, _CHAD, "NC"))
+    if "KinMix_SQR" in diagrams:
+        # the Z' keeps the q_mu q_nu / M^2 term of its propagator, which the axial coupling feeds
+        terms.append((proc.Vij, proc.mzprime, kinetic, "EM", True))
+        terms.append((proc.Vij, proc.mzprime, mass_mixing, "NC", True))
 
     rng = np.random.default_rng(20261202)
     worst = 0.0
@@ -594,3 +585,129 @@ def test_majorana_and_dirac_hnls_are_produced_at_the_same_rate():
                 worst[diagram] = max(worst.get(diagram, 0.0), float(np.max(np.abs(majorana - dirac) / np.where(scale > 0, scale, 1.0))))
     offenders = {k: v for k, v in worst.items() if v > 1e-9}
     assert not offenders, f"Majorana and Dirac production differ: {offenders}"
+
+
+# ---------------------------------------------------------------------------------------
+# Neutrinos versus antineutrinos
+# ---------------------------------------------------------------------------------------
+@pytest.mark.parametrize("projectile", ["numu", "numubar"])
+@pytest.mark.parametrize("helicity, h_label", [("conserving", -1), ("flipping", +1)])
+def test_all_portals_together_match_explicit_spinors_for_both_projectiles(projectile, helicity, h_label):
+    """Z, Z', scalar, and dipole exchange on a point-like target with vector, axial, scalar, and
+    pseudoscalar couplings, all at once and with complex neutrino couplings.
+
+    The reference builds the antineutrino amplitude from the Hermitian-conjugate operators and v
+    spinors. DarkNews obtains it from the neutrino expressions by a set of sign changes, which this
+    test pins: every interference term must come out right for both projectiles. The helicity
+    label of DarkNews is the helicity of the N, and minus the helicity of the Nbar.
+    """
+    import copy
+
+    from DarkNews import amplitudes as amps
+    from DarkNews import const
+
+    from . import spinor_reference as sr
+
+    anti = projectile == "numubar"
+    M, mN = 0.938, 0.25
+    model = dn.model.ThreePortalModel(m4=mN, epsilon=1e-3, Umu4=1e-3, mzprime=0.4, s_mu4=1e-3, theta=1e-3, mhprime=0.3, mu_tr_mu4=1e-6)
+    proc = copy.copy(
+        dn.UpscatteringProcess(
+            nu_projectile=getattr(dn.pdg, projectile),
+            nu_upscattered=model.neutrino4,
+            nuclear_target=dn.detector.NuclearTarget("H1"),
+            scattering_regime="p-el",
+            TheoryModel=model,
+            helicity=helicity,
+        )
+    )
+    # the Z' is given no axial coupling, so that its longitudinal term vanishes
+    target = dict(cV=0.3, cA=0.17, dV=0.21, dA=0.0, dS=0.12, dP=0.09, charge=1.0)
+    proc.target = amps.PointLikeTarget(M, **target)
+    lepton = dict(c=40.0 * np.exp(0.3j), d=0.02 * np.exp(-0.8j), s=0.03 * np.exp(1.2j), t=0.05 * np.exp(0.5j))
+    proc.Cij, proc.Vij, proc.Sij, proc.Tij = lepton["c"], lepton["d"], lepton["s"], lepton["t"]
+    masses = dict(Z=const.MZBOSON, Zprime=proc.mzprime, scalar=proc.mhprime)
+
+    rng = np.random.default_rng(20261213)
+    worst = 0.0
+    for _ in range(6):
+        Enu = rng.uniform(1.0, 4.0)
+        s = M * M + 2 * M * Enu
+        E1, E3 = (s - M * M) / (2 * np.sqrt(s)), (s + mN**2 - M * M) / (2 * np.sqrt(s))
+        p3 = np.sqrt(E3**2 - mN**2)
+        Q2 = rng.uniform(1.1 * (2 * E1 * (E3 - p3) - mN**2), 0.9 * (2 * E1 * (E3 + p3) - mN**2))
+        got = float(np.ravel(amps.upscattering_dxsec_dQ2([np.array([s]), np.array([-Q2]), np.array([2 * M * M + mN**2 - s + Q2])], proc))[0])
+        h_physical = -h_label if anti else h_label
+        expected = sr.upscattering_all_portals(lepton, target, masses, Enu, M, mN, Q2, h_physical, antineutrino=anti, e=const.eQED) * const.invGeV2_to_cm2
+        worst = max(worst, abs(got / expected - 1.0))
+    assert worst < 1e-9, f"all portals ({projectile}, {helicity}): DarkNews / explicit spinors - 1 = {worst:.2e}"
+
+
+# ---------------------------------------------------------------------------------------
+# The limits of Q2
+# ---------------------------------------------------------------------------------------
+def _exact_q2_limits(Enu, mN, M):
+    """Q2 at theta = 0 and pi from the CM-frame definition, in 60-digit arithmetic."""
+    from decimal import Decimal, getcontext
+
+    getcontext().prec = 60
+    Enu, mN, M = Decimal(Enu), Decimal(mN), Decimal(M)
+    s = 2 * Enu * M + M**2
+    E1, E3 = (s - M**2) / (2 * s.sqrt()), (s + mN**2 - M**2) / (2 * s.sqrt())
+    p3 = (E3**2 - mN**2).sqrt()
+    return float(2 * E1 * (E3 - p3) - mN**2), float(2 * E1 * (E3 + p3) - mN**2)
+
+
+@pytest.mark.parametrize("M", [0.000511, 0.938, 11.2, 37.2])
+@pytest.mark.parametrize("mN", [1e-3, 0.05, 0.42, 1.0])
+def test_q2_limits_are_the_forward_and_backward_scattering_points(M, mN):
+    """Q2min is a difference that cancels to order mN^4 M^2 / s^2. The limits must keep their digits anyway.
+
+    The closed form of version 1.0 lost them: it was off by 74% for a 1 MeV HNL on argon at
+    threshold, and by 1e-8 at high energy. The grid goes from 0.1% above threshold to 10^6 times it.
+    """
+    threshold = mN + mN**2 / (2 * M)
+    energies = threshold * np.array([1.001, 1.01, 1.5, 10.0, 1e3, 1e6])
+    exact = np.array([_exact_q2_limits(float(E), mN, M) for E in energies])
+
+    q2min = phase_space.upscattering_Q2min(energies, mN, M)
+    q2max = phase_space.upscattering_Q2max(energies, mN, M)
+    assert q2min.shape == energies.shape
+    np.testing.assert_allclose(q2min, exact[:, 0], rtol=1e-9)
+    np.testing.assert_allclose(q2max, exact[:, 1], rtol=1e-9)
+    # numbers in, numbers out, with the same values
+    assert phase_space.upscattering_Q2min(float(energies[2]), mN, M) == q2min[2]
+    assert np.ndim(phase_space.upscattering_Q2min(float(energies[2]), mN, M)) == 0
+    np.testing.assert_array_equal(phase_space.upscattering_Q2min_of_s(2 * energies * M + M**2, mN, M), q2min)
+
+
+def test_amplitudes_and_phase_space_share_the_q2_limit(monkeypatch):
+    """The scattering angle in the amplitudes is measured from the same Q2min that bounds the integration.
+
+    At Q2 = Q2min the HNL goes forward and the half-angle sine vanishes exactly, so the cross section
+    there is finite and positive, and the amplitudes obtain Q2min from phase_space.
+    """
+    calls = []
+    original = phase_space.upscattering_Q2min_of_s
+    monkeypatch.setattr(phase_space, "upscattering_Q2min_of_s", lambda s, mN, M: calls.append(1) or original(s, mN, M))
+
+    model = dn.model.ThreePortalModel(**CASES["vector_heavy"])
+    proc = dn.UpscatteringProcess(
+        nu_projectile=dn.pdg.numu,
+        nu_upscattered=model.neutrino4,
+        nuclear_target=dn.detector.NuclearTarget("C12"),
+        scattering_regime="coherent",
+        TheoryModel=model,
+        helicity="conserving",
+    )
+    M, mN = proc.target.mass, proc.m_ups
+    Enu = np.array([0.5, 5.0, 500.0])
+    s = M**2 + 2 * M * Enu
+    t = -phase_space.upscattering_Q2min(Enu, mN, M)
+    n_before = len(calls)
+    value = dn.amplitudes.upscattering_dxsec_dQ2([s, t, 2 * M**2 + mN**2 - s - t], proc)
+    assert len(calls) == n_before + 1
+    assert np.all(np.isfinite(value)) and np.all(value > 0)
+    # one ulp inside the boundary changes nothing: the angle is not clipped from a negative value
+    inside = dn.amplitudes.upscattering_dxsec_dQ2([s, t * (1 + 1e-12), 2 * M**2 + mN**2 - s - t * (1 + 1e-12)], proc)
+    np.testing.assert_allclose(inside, value, rtol=1e-6)

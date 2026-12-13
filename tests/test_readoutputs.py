@@ -89,3 +89,29 @@ def test_output(light_DP_gen_all_outputs, light_DP_gen_all_outputs_sparse):
                         assert df[wn, ""][i] == evtHEPMC3.weights[j], (
                             f'weight of type "{wn}" is {df[wn, ""][i]} for dataframe and {evtHEPMC3.weights[j]} for HepMC3. They should be the same.'
                         )
+
+
+def test_pickled_dataframe_is_the_generated_dataframe(light_DP_gen_all_outputs):
+    """pandas_df.pckl loads, with pandas or with dill, as the DataFrame that the generator returned.
+
+    The events are written with the standard pickler and only df.attrs with dill. The split must
+    not show: same values, same column types (including the string columns), and attrs with the
+    model and the detector.
+    """
+    import dill
+
+    df = light_DP_gen_all_outputs
+    path = Path(df.attrs["data_path"]) / "pandas_df.pckl"
+    with open(path, "rb") as f:
+        from_dill = dill.load(f)
+
+    for loaded in (pd.read_pickle(path), from_dill):
+        assert isinstance(loaded, pd.DataFrame)
+        pd.testing.assert_frame_equal(loaded, df, check_exact=True)
+        assert [str(t) for t in loaded.dtypes] == [str(t) for t in df.dtypes]
+        assert set(loaded.attrs) == set(df.attrs)
+        assert type(loaded.attrs["model"]) is type(df.attrs["model"])
+        assert loaded.attrs["model"].m4 == df.attrs["model"].m4
+        assert loaded.attrs["experiment"].NUCLEAR_TARGETS[0].name == df.attrs["experiment"].NUCLEAR_TARGETS[0].name
+        # the model still evaluates after the round trip (its lambda functions were restored)
+        assert np.isfinite(loaded.attrs["N4_ctau0"])

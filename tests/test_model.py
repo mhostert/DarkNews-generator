@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from DarkNews import const
-from DarkNews.model import ThreePortalModel
+from DarkNews.model import GenericHNLModel, ThreePortalModel
 
 
 # ---------------------------------------------------------------------------------------
@@ -110,3 +110,14 @@ def test_fermion_couplings_match_curtin_et_al(mzprime, epsilon):
         zprime_ratios += [getattr(model, f"d{name}V") / ref["ZD"][0], getattr(model, f"d{name}A") / ref["ZD"][1]]
     assert zprime_ratios == pytest.approx([zprime_ratios[0]] * 6, rel=1e-6)
     assert abs(zprime_ratios[0]) == pytest.approx(1.0, rel=1e-6)
+
+
+def test_generic_model_defaults_to_standard_model_z_couplings():
+    """A generic model with only neutrino couplings must scatter and decay through the Standard Model Z:
+    its default couplings of charged leptons and quarks are those of the three-portal model without mixing."""
+    generic = GenericHNLModel(m4=0.1)
+    reference = ThreePortalModel(m4=0.1, epsilon=0.0, gD=0.0)
+    for name in ("ceV", "ceA", "cuV", "cuA", "cdV", "cdA", "cprotonV", "cneutronV"):
+        assert abs(getattr(generic, name) / getattr(reference, name) - 1) < 1e-12, name
+    # user input still overrides the default
+    assert GenericHNLModel(m4=0.1, cuV=0.0, cdV=0.0).cprotonV == 0.0

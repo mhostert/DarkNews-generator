@@ -96,7 +96,7 @@ def _total_xsec_nc(Enu, proc, nx=40, ny=40, q2min=2.0):
         if ylo >= ymax:
             continue
         ys = np.geomspace(ylo, ymax, ny)
-        dsdx[i] = trapz(amps.dis_diff_xsec_dxdy_NC(Enu, np.full_like(ys, xv), ys, proc), ys)
+        dsdx[i] = trapz(amps.dis_diff_xsec_dxdy_terms(Enu, np.full_like(ys, xv), ys, proc, diagrams=["NC_SQR"])["total"], ys)
     return trapz(dsdx, xs)
 
 
@@ -358,7 +358,7 @@ def test_dipole_dis_helicities_sum_to_the_closed_form(HNLtype):
     arXiv:2204.10347 is summed over the HNL helicity, but GenLauncher builds one MC case
     per helicity; fed the summed expression, the "conserving" and "flipping" cases each
     returned the full rate and a default run produced twice the dipole DIS events. The
-    generator now integrates the helicity-resolved dis_diff_xsec_dxdy_TMM, checked here
+    generator now integrates the helicity-resolved dis_diff_xsec_dxdy_terms, checked here
     through dis_diff_xsec_total -- i.e. exactly what it sums.
 
     It is also an independent check of the closed form: the helicity-resolved pieces
@@ -439,12 +439,12 @@ def _total_generic(Enu, proc, fn, nx=30, ny=30, q2min=2.0):
 def test_zprime_dis_scales_as_epsilon_squared():
     """The Z' DIS rate must go as the kinetic mixing squared."""
     pdf = _toy_pdf()
-    reference = _total_generic(200.0, _build_zprime_process(pdf, epsilon=1e-3), amps.dis_diff_xsec_dxdy_KinMix)
+    reference = _total_generic(200.0, _build_zprime_process(pdf, epsilon=1e-3), _dis_term("KinMix_SQR"))
 
     with assert_all() as errors:
         errors.append(soft_assert(reference > 0, "Z' DIS should be non-zero for a kinetically mixed model"))
         for eps in (2e-3, 5e-3):
-            sigma = _total_generic(200.0, _build_zprime_process(pdf, epsilon=eps), amps.dis_diff_xsec_dxdy_KinMix)
+            sigma = _total_generic(200.0, _build_zprime_process(pdf, epsilon=eps), _dis_term("KinMix_SQR"))
             ratio = sigma / ((eps / 1e-3) ** 2 * reference)
             errors.append(soft_assert(abs(ratio - 1.0) < 1e-3, f"sigma/epsilon^2 should be epsilon-independent, got {ratio} at eps={eps}"))
 
@@ -459,15 +459,14 @@ def test_zprime_couples_to_the_em_current_not_the_weak_one():
     """
     model = ThreePortalModel(m4=0.1, epsilon=1e-3, Umu4=1e-3, mzprime=1.25)
 
-    gV_u, _ = amps._quark_darkphoton_couplings(2, model)
-    gV_d, _ = amps._quark_darkphoton_couplings(1, model)
+    up, down, antiup = (amps.quark_target(pid, model, 0.1) for pid in (2, 1, -2))
+    gV_u, gV_d = up.dV, down.dV
     charge_ratio = (2.0 / 3.0) / (-1.0 / 3.0)  # Q_u / Q_d = -2
     # not exact: duV/ddV carry a residual O(1e-4) correction from the full Z-Z' mixing,
     # which is precisely why the couplings are read from the model rather than assumed
 
-    # the weak vector couplings, for contrast -- these must NOT be what the Z' uses
-    weak_u, _ = amps._quark_nc_couplings(2)
-    weak_d, _ = amps._quark_nc_couplings(1)
+    # the Z vector couplings, for contrast -- these must NOT be what the Z' uses
+    weak_u, weak_d = up.cV, down.cV
 
     with assert_all() as errors:
         errors.append(
@@ -481,8 +480,8 @@ def test_zprime_couples_to_the_em_current_not_the_weak_one():
             )
         )
         # antiquarks flip the vector coupling, as the EM current does
-        gV_ubar, _ = amps._quark_darkphoton_couplings(-2, model)
-        errors.append(soft_assert(abs(gV_ubar + gV_u) < 1e-12, "the antiquark vector coupling must flip sign"))
+        errors.append(soft_assert(abs(antiup.dV + gV_u) < 1e-12, "the antiquark vector coupling must flip sign"))
+        errors.append(soft_assert(antiup.dA == up.dA and antiup.cA == up.cA, "the antiquark axial couplings must not flip sign"))
 
 
 def test_zprime_included_in_the_generator_dis_sum():
@@ -500,7 +499,7 @@ def test_zprime_included_in_the_generator_dis_sum():
     Enu = np.array([200.0, 200.0])
 
     combined = dis_diff_xsec_total(Enu, x, y, proc)
-    zprime_only = amps.dis_diff_xsec_dxdy_KinMix(Enu, x, y, proc)
+    zprime_only = amps.dis_diff_xsec_dxdy_terms(Enu, x, y, proc, diagrams=["KinMix_SQR"])["total"]
 
     with assert_all() as errors:
         errors.append(soft_assert(np.all(zprime_only > 0), "the Z' channel should be non-zero here"))
@@ -614,7 +613,7 @@ def test_nc_dis_antineutrino_ratio_is_physical():
             helicity="conserving",
             dis_pdf=pdf,
         )
-        return _total_generic(Enu, proc, amps.dis_diff_xsec_dxdy_NC, nx=40, ny=40)
+        return _total_generic(Enu, proc, _dis_term("NC_SQR"), nx=40, ny=40)
 
     ratios = [total(pdg.numubar, E) / total(pdg.numu, E) for E in (100.0, 1000.0)]
     with assert_all() as errors:
@@ -631,6 +630,11 @@ TRANSITION_ENERGIES = (1.0, 10.0, 1e4)
 # Energies used to guard the high-energy numerics of the coherent dipole amplitude,
 # which used to suffer catastrophic cancellation and return negative cross sections.
 UHE_ENERGIES = (1e5, 1e6, 1e7, 1e8)
+
+
+def _dis_term(diagram):
+    """d^2sigma/dx dy of one diagram of the DIS cross section, as a function of (Enu, x, y, process)."""
+    return lambda Enu, x, y, process: amps.dis_diff_xsec_dxdy_terms(Enu, x, y, process, diagrams=[diagram])["total"]
 
 
 def _build_regime_process(regime, pdf, mN=0.1, mu_tr=1e-6, target="Ar40", helicity="conserving"):
@@ -760,13 +764,14 @@ def test_tmm_amplitude_unchanged_at_moderate_energy():
     it has to reproduce the previously-published numbers exactly.
 
     The process keeps the default epsilon and Umu4, so this helicity-conserving rate also
-    contains Z and Z' exchange and their interference. The references were 5.4899e-42,
-    3.2690e-42, and 3.2463e-42 with the original expression. They were re-minted when the
-    sign of the Z' vector coupling to quarks was corrected, which changes the Z-Z'
-    interference and nothing in the dipole term.
+    contains Z and Z' exchange and all interference terms. The references were 5.4899e-42,
+    3.2690e-42, and 3.2463e-42 with the original expression, and 6.1560e-42, 3.9401e-42, and
+    3.9175e-42 in version 1.0. They were re-minted for version 1.1, which adds the interference of
+    the dipole with the Z' and corrects the relative sign of the Z and Z' couplings. The dipole
+    term itself is unchanged (tests/test_kernels.py).
     """
     proc = _build_regime_process("coherent", pdf=None)
-    reference = {1.0: 6.1560e-42, 10.0: 3.9401e-42, 1e3: 3.9175e-42}
+    reference = {1.0: 7.0225e-42, 10.0: 3.2978e-42, 1e3: 3.2472e-42}
 
     with assert_all() as errors:
         for Enu, expected in reference.items():
@@ -796,10 +801,11 @@ def test_dis_turns_on_at_the_q2_cut():
 def _build_dipole_process(mN, mu_nuN, pdf, target="O16", helicity="conserving", HNLtype="majorana"):
     """A DIS-regime dipole process. The paper's mu_nuN is DarkNews' Tij = mu_tr/2.
 
-    The helicity only matters to the generator path (dis_diff_xsec_dxdy_TMM): the closed
+    The helicity only matters to the generator path (dis_diff_xsec_dxdy_terms): the closed
     form dis_diff_xsec_dxdy that is compared against the paper is summed over it.
     """
-    model = ThreePortalModel(m4=mN, mu_tr_mu4=2 * mu_nuN, mzprime=1.25, HNLtype=HNLtype)
+    # dipole only: with a Z or Z' coupling the total would also contain their interference with the dipole
+    model = ThreePortalModel(m4=mN, mu_tr_mu4=2 * mu_nuN, mzprime=1.25, HNLtype=HNLtype, Umu4=0.0, epsilon=0.0)
     proc = UpscatteringProcess(
         nu_projectile=pdg.numu,
         nu_upscattered=pdg.neutrino4,

@@ -1,4 +1,5 @@
 import os
+import pickle
 from pathlib import Path
 
 import dill
@@ -22,6 +23,31 @@ prettyprinter = logging.getLogger("prettyprinter." + __name__)
 
 def print_in_order(x):
     return " ".join(f"{t:.8E}" for t in list(x[1:]))
+
+
+def _restore_dataframe(events, attrs):
+    """Rebuild the dataframe written by Printer.print_events_to_pandas. Called when the file is unpickled."""
+    df = pickle.loads(events)
+    df.attrs = attrs
+    return df
+
+
+class _SplitPickle:
+    """A dataframe that pickles its events with the C pickler and only its attrs with dill.
+
+    dill is needed for df.attrs, which holds the model, the detector, and their lambda functions.
+    Its pickler is written in Python and walks the string columns one event at a time. The events
+    need no dill, so we hand them to the standard pickler as one block. Unpickling the file, with
+    pd.read_pickle or dill.load, returns the DataFrame itself, as in earlier versions.
+    """
+
+    def __init__(self, df):
+        self.df = df
+
+    def __reduce__(self):
+        events = self.df.copy(deep=False)
+        events.attrs = {}
+        return _restore_dataframe, (pickle.dumps(events, protocol=pickle.HIGHEST_PROTOCOL), self.df.attrs)
 
 
 class Printer:
@@ -149,8 +175,8 @@ class Printer:
         else:
             df = self.df_gen
 
-        # pickles DarkNews classes with support for lambda functions
-        dill.dump(df, open(filename, "wb"), **kwargs)
+        with open(filename, "wb") as f:
+            dill.dump(_SplitPickle(df), f, **kwargs)
         prettyprinter.info(f"Events in pandas dataframe saved to file successfully:\n{filename}")
         return df
 

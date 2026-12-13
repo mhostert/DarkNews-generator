@@ -129,7 +129,7 @@ target-version = "py311"
 src = ["src"]
 # Bundled data-release scripts and notebooks are not part of the library and
 # follow their own conventions (e.g. `from ROOT import *`); don't lint them.
-extend-exclude = ["src/DarkNews/include/**", "examples/**"]
+extend-exclude = ["src/DarkNews/include/**", "examples/**", "tests/legacy/**", "src/DarkNews/kernels/decay_kernel.py", "src/DarkNews/kernels/upscattering_helicity_amplitudes.py", "mathematica/**"]
 
 [tool.ruff.lint]
 # Conservative starting set: pyflakes (F), pycodestyle errors/warnings (E/W),

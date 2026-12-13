@@ -120,6 +120,7 @@ class MC_events:
                 final_lepton1=self.decay_product,
                 final_lepton2=self.decay_product,
                 h_parent=self.ups_case.h_upscattered,
+                conjugate=self.ups_case.is_antineutrino,
                 TheoryModel=bsm_model,
             )
         elif self.decays_to_singlephoton:
@@ -134,10 +135,6 @@ class MC_events:
             logger.error("Error! Could not determine what type of decay class to use.")
             raise ValueError
 
-        if self.ups_case.Ethreshold > self.experiment.ERANGE[-1]:
-            logger.error(f"Particle {self.nu_upscattered.name} is too heavy to be produced in the energy range of experiment {self.experiment.NAME}")
-            raise ValueError
-
         if self.ups_case.m_ups != self.decay_case.m_parent:
             logger.error(
                 f"Error! Mass of HNL produced in neutrino scattering m_ups = {self.ups_case.m_upscattered} GeV, \
@@ -149,6 +146,29 @@ class MC_events:
         self.underl_process_name = f"{self.nu_projectile.name} {self.ups_case.target.name} --> \
 {self.nu_upscattered.name}  {self.ups_case.target.name} --> \
 {self.nu_outgoing.name} {DECAY_PRODUCTS} {self.ups_case.target.name}"
+
+    def vanishing_reason(self):
+        """Why the event rate of this channel is identically zero, or None if it is not.
+
+        The checks are exact and cheap: the kinematic threshold, the neutrino flux, and the couplings of
+        the upscattering and of the decay. A channel that passes them can still have a small rate.
+        """
+        ups, experiment = self.ups_case, self.experiment
+        if ups.Ethreshold >= experiment.ERANGE[-1]:
+            return (
+                f"{self.nu_upscattered.name} is too heavy to be produced in {experiment.NAME} "
+                f"(threshold of {ups.Ethreshold:.4g} GeV on {ups.target.name}, flux up to {experiment.ERANGE[-1]:.4g} GeV)"
+            )
+        energies = np.linspace(max(experiment.ERANGE[0], ups.Ethreshold), experiment.ERANGE[-1], 200)
+        if not np.any(np.nan_to_num(experiment.neutrino_flux(self.nu_projectile)(energies)) > 0):
+            return f"{experiment.NAME} has no flux of {self.nu_projectile.name} above the threshold of {ups.Ethreshold:.4g} GeV"
+        if ups.vanishes():
+            return (
+                f"{self.nu_projectile.name} --> {self.nu_upscattered.name} upscattering on {ups.target.name} ({ups.scattering_regime}) has no non-zero coupling"
+            )
+        if self.decay_case.vanishes():
+            return f"the decay {self.nu_upscattered.name} --> {self.nu_outgoing.name} {self.scope['decay_product']} has no non-zero coupling"
+        return None
 
     def get_MC_events(self):
         """
@@ -162,6 +182,10 @@ class MC_events:
 
         The first integrand entry is the one VEGAS uses to optimize the importance sampling.
         """
+
+        reason = self.vanishing_reason()
+        if reason is not None:
+            raise ValueError(f"No events to generate for {self.underl_process_name}: {reason}.")
 
         logger.info(f"{self.underl_process_name}")
         logger.info(f"Helicity {self.helicity} upscattering.")
