@@ -1,0 +1,51 @@
+cff-version: 1.2.0
+message: "If you use DarkNews, please cite the paper below."
+authors:
+- family-names: "Abdullahi"
+  given-names: "Asli M."
+  orcid: "https://orcid.org/0000-0002-6122-4986"
+- family-names: "Hoefken Zink"
+  given-names: "Jaime"
+  orcid: "https://orcid.org/0000-0002-4086-2030"
+- family-names: "Hostert"
+  given-names: "Matheus"
+  orcid: "https://orcid.org/0000-0002-9584-8877"
+- family-names: "Massaro"
+  given-names: "Daniele"
+  orcid: "https://orcid.org/0000-0002-1013-3953"
+title: "DarkNews"
+abstract: "An event generator for heavy neutral lepton production in neutrino-nucleus scattering and their decays."
+version: 1.1.0
+doi: 10.5281/zenodo.17674402
+date-released: 2026-12-14
+url: "https://github.com/mhostert/DarkNews-generator"
+repository-code: "https://github.com/mhostert/DarkNews-generator"
+license: MIT
+preferred-citation:
+  type: article
+  authors:
+  - family-names: "Abdullahi"
+    given-names: "Asli M."
+    orcid: "https://orcid.org/0000-0002-6122-4986"
+  - family-names: "Hoefken Zink"
+    given-names: "Jaime"
+    orcid: "https://orcid.org/0000-0002-4086-2030"
+  - family-names: "Hostert"
+    given-names: "Matheus"
+    orcid: "https://orcid.org/0000-0002-9584-8877"
+  - family-names: "Massaro"
+    given-names: "Daniele"
+    orcid: "https://orcid.org/0000-0002-1013-3953"
+  - family-names: "Pascoli"
+    given-names: "Silvia"
+    orcid: "https://orcid.org/0000-0002-2958-456X"
+  doi: "10.1016/j.cpc.2023.109075"
+  journal: "Computer Physics Communications"
+  title: "DarkNews: A Python-based event generator for heavy neutral lepton production in neutrino-nucleus scattering"
+  volume: 297
+  start: 109075 # Article number
+  year: 2024
+  identifiers:
+  - type: other
+    value: "arXiv:2207.04137"
+    description: "arXiv preprint"
