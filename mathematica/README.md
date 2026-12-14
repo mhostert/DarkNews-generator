@@ -12,7 +12,7 @@ This directory holds the Mathematica notebooks in which the DarkNews amplitudes,
 | Notebook | Content |
 | --- | --- |
 | `Upscattering.nb` | ν f → N f on nuclei (coherent), nucleons (elastic), quarks (DIS), and electrons, through the Z, Z′, h′, the dipole, and the W. |
-| `DecayRates.nb` | Polarized N → N′ Z′, N′ h′, N′ γ, N → N′ ℓ⁻ℓ⁺, and N → N N N, for Dirac and Majorana HNLs. |
+| `DecayRates.nb` | Polarized N → N′ Z′, N′ h′, N′ γ, N → N′ ℓ⁻ℓ⁺, and N → N N N, for Dirac and Majorana HNLs. Total rate of N → N′ ℓ⁻ℓ⁺ through a vector with all masses kept. |
 
 Both notebooks follow the same method. The amplitude is written as a sum of basis amplitudes with effective couplings, one vector per mediator. FeynCalc computes the kernel matrix of spin-summed products of basis amplitudes once, and the squared matrix element of any model is a quadratic form in its effective couplings. Each notebook evaluates top to bottom, checks its results against known limits and against explicit spinors, and lists in its text where its results differ from DarkNews 1.0. Version 1.1 evaluates these kernels directly, so that the differences are resolved (see `CHANGELOG.md`).
 
@@ -36,6 +36,14 @@ The notebooks write to `output/`, as Mathematica expressions (`.m`) and as Pytho
 | `decay_two_body` | dΓ/dcosθ for the vector, scalar, and photon channels, Dirac and Majorana. |
 | `decay_kernel` | 10 × 10 kernel for N → N′ ℓ⁻ℓ⁺ and N → N N N. |
 | `decay_terms` | Squared and interference terms of the three-body decay in the DarkNews naming, Dirac and Majorana. |
+
+`DecayRates.nb` also writes three plain-text files for use outside DarkNews (e.g., in GENIE). Each states the Lagrangian, the assumptions, the result for Dirac and Majorana HNLs in a syntax that C, C++, Python, and Fortran accept, a numerical test point, and a C template (C99, no external library).
+
+| File | Content |
+| --- | --- |
+| `TotalWidth_Ni_Njee.dat` | N_i → N_j e⁺e⁻ through an off-shell vector, with m_j and m_e kept: the spectrum in m_ee², its integral by quadrature (recommended), its closed form in complete elliptic integrals, with the accuracy of both in double precision, and the polarized, fully differential matrix element needed to generate events. |
+| `TotalWidth_Ni_NjV.dat` | N_i → N_j V with the vector on shell: total width and angular distribution for a polarized parent. |
+| `TotalWidth_V_ee.dat` | V → e⁺e⁻. |
 
 ## History
 
