@@ -3,7 +3,7 @@
 <img align="left" src="https://raw.githubusercontent.com/mhostert/DarkNews-generator/main/src/DarkNews/include/assets/logo.svg" width="180" title="DarkNews-logo">
 DarkNews is an event generator for new physics processes at accelerator neutrino experiments that simulates neutrino upscattering to heavy neutral leptons and their subsequent decays to single photons and di-lepton pairs.
 
-![Tests](https://github.com/mhostert/DarkNews-generator/actions/workflows/tests.yml/badge.svg) [![CodeCov](https://codecov.io/gh/mhostert/DarkNews-generator/graph/badge.svg?branch=master)](https://codecov.io/gh/mhostert/DarkNews-generator/?branch=master) [![InspireHEP](https://img.shields.io/badge/InspireHEP-Abdullahi:2207.04137-dodgerblue.svg)](https://arxiv.org/abs/2207.04137)[![DOI](https://zenodo.org/badge/434474556.svg)](https://zenodo.org/badge/latestdoi/434474556)
+![Tests](https://github.com/mhostert/DarkNews-generator/actions/workflows/tests.yml/badge.svg) [![CodeCov](https://codecov.io/gh/mhostert/DarkNews-generator/graph/badge.svg?branch=main)](https://codecov.io/gh/mhostert/DarkNews-generator/?branch=main) [![InspireHEP](https://img.shields.io/badge/InspireHEP-Abdullahi:2207.04137-dodgerblue.svg)](https://arxiv.org/abs/2207.04137) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.17674402.svg)](https://doi.org/10.5281/zenodo.17674402)
 <!-- <br>[![License: MIT](https://img.shields.io/badge/License-MIT-deeppink.svg)](https://opensource.org/licenses/MIT) -->
 
 <br>
@@ -27,7 +27,12 @@ DarkNews is an event generator for new physics processes at accelerator neutrino
 
 ## Introduction
 
-DarkNews uses Vegas to generate weighted Monte Carlo samples of scattering and decay processes. Differential observables are implemented using analytical expressions with arbitrary interaction vertices, which are then specified at run-time based on the available models and the user's parameter choices. Processes involving Majorana or Dirac heavy neutrinos N are calculated including contributions from the Standard Model $Z$ and $W$ bosons, as well as from a kinetically-mixed or mass-mixed dark photon/vector ($Z^\prime$), a dark scalar ($h^\prime$), and neutrino-N transition magnetic moments. The matrix elements are derived in the Mathematica notebooks of the [`mathematica`](mathematica) folder and are summed at the amplitude level, so all interference terms are included. DarkNews also computes the partial decay widths of heavy neutrinos for models with up to 3 heavy neutrinos.
+A typical process: a muon neutrino upscatters on a nucleus $A$ to a heavy neutral lepton $N$ through a $Z^\prime$, and $N$ decays downstream to $\nu e^+e^-$.
+<!-- https://raw.githubusercontent.com/mhostert/DarkNews-generator/main/ -->
+<img align="center" src="src/DarkNews/include/assets/upscattering_diagram.svg" width="500" title="upscattering-and-decay-diagram">
+
+
+DarkNews uses Vegas to generate weighted Monte Carlo samples of scattering and decay processes, integrating the total cross sections and decay rates on the fly. Differential cross sections and decay rates are calculated for arbitrary interaction vertices, which are then specified at run-time based on the available models and the user's parameter choices. Processes involving Majorana or Dirac heavy neutrinos N are calculated including contributions from the Standard Model $Z$ and $W$ bosons, as well as from a kinetically-mixed or mass-mixed dark photon/vector ($Z^\prime$), a dark scalar ($h^\prime$), and neutrino-N transition magnetic moments. The matrix elements are derived in the Mathematica notebooks of the [`mathematica`](mathematica) folder and are summed at the amplitude level, so all interference terms are included. DarkNews also computes the partial decay widths of heavy neutrinos for models with up to 3 heavy neutrinos.
 
 Experiments as well as models are implemented on a case-by-case basis. The necessary ingredients to simulate upscattering or decay-in-flight rates are the active-neutrino flux, detector material, and geometry.
 
