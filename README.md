@@ -13,6 +13,7 @@ DarkNews is an event generator for new physics processes at accelerator neutrino
 - [Introduction](#introduction)
 - [Dependencies](#dependencies)
 - [Installation](#installation)
+- [Physics Model](#physics-model)
 - [Usage](#usage)
   - [Command line functionality](#command-line-functionality)
   - [Scripting functionality](#scripting-functionality)
@@ -26,7 +27,7 @@ DarkNews is an event generator for new physics processes at accelerator neutrino
 
 ## Introduction
 
-DarkNews uses Vegas to generate weighted Monte Carlo samples of scattering and decay processes. Differential observables are implemented using analytical expressions with arbitrary interaction vertices, which are then specified at run-time based on the available models and the user's parameter choices. Processes involving Majorana or Dirac heavy neutrinos N are calculated including contributions from the Standard Model Z and W bosons, as well as from a kinetically-mixed or mass-mixed dark photon/vector (Z'), a dark scalar (h'), and neutrino-N transition magnetic moments. The matrix elements are derived in the Mathematica notebooks of the [`mathematica`](mathematica) folder and are summed at the amplitude level, so all interference terms are included. DarkNews also computes the partial decay widths of heavy neutrinos for models with up to 3 heavy neutrinos.
+DarkNews uses Vegas to generate weighted Monte Carlo samples of scattering and decay processes. Differential observables are implemented using analytical expressions with arbitrary interaction vertices, which are then specified at run-time based on the available models and the user's parameter choices. Processes involving Majorana or Dirac heavy neutrinos N are calculated including contributions from the Standard Model $Z$ and $W$ bosons, as well as from a kinetically-mixed or mass-mixed dark photon/vector ($Z^\prime$), a dark scalar ($h^\prime$), and neutrino-N transition magnetic moments. The matrix elements are derived in the Mathematica notebooks of the [`mathematica`](mathematica) folder and are summed at the amplitude level, so all interference terms are included. DarkNews also computes the partial decay widths of heavy neutrinos for models with up to 3 heavy neutrinos.
 
 Experiments as well as models are implemented on a case-by-case basis. The necessary ingredients to simulate upscattering or decay-in-flight rates are the active-neutrino flux, detector material, and geometry.
 
@@ -62,6 +63,9 @@ DarkNews[parquet]
 DarkNews[pyhepmc]
 - [pyhepmc](https://github.com/scikit-hep/pyhepmc)
 
+DarkNews[dis]
+- [parton](https://github.com/DavidMStraub/parton)
+
 ---
 
 ## Installation
@@ -75,9 +79,6 @@ python3 -m pip install DarkNews
 or if your pip version is already set to your preferred python version, simply ```pip install DarkNews```. This should install all dependencies for you. Installing DarkNews on a virtual environment (using `conda` for instance) can avoid several pitfalls, including issues with the `Cython` extension.
 
 **troubleshooting**: If you have any problems, try creating a brand new (conda or pyenv) environment, install the latest version of ```pip```, then pip install numpy first, and only then try to install pip install DarkNews.
-
-If you experience any issues installing pyhepmc-ng, try installing numpy first, and then install pyhepmc-ng directly from Git using the following command: `pip install git+https://git@github.com/scikit-hep/pyhepmc@master`.
-Then pip install DarkNews.
 
 If your installation is successful, you should be able to
 
@@ -94,17 +95,9 @@ python3 -m pip install -e .
 
 The package will be installed locally in editable mode.  Any changes to your local files in the repo will be automatically propagated to your DarkNews installation (except setup configurations). You may want to use Jupyter notebooks with `auto reload`.
 
-If you experience any problems with pip, you can resort to a local manual installation. After downloading the repository, from the main folder, you can run
-
-```sh
-python3 setup.py develop
-```
-
-to install it in developer mode (similar to editable mode above).
-
 ##### Compiled kernels
 
-The matrix elements are evaluated by two Cython extensions that are built during installation, with a pure-Python (numpy) version of the same expressions as a fallback. The binary wheels on PyPI include the extensions. If they cannot be compiled on your system, the installation still succeeds and DarkNews uses the Python kernels, which are about 2 times slower for a full generation.
+The matrix elements are evaluated by two Cython extensions that are built during installation, with a pure-Python (numpy) version of the same expressions as a fallback. The binary wheels on PyPI include the extensions. If they cannot be compiled on your system, the installation still succeeds and DarkNews uses the Python kernels, which make a full generation about 40% slower.
 
 ```python
 from DarkNews import kernels
@@ -118,7 +111,134 @@ Setting the environment variable `DARKNEWS_KERNELS=python` has the same effect.
 
 If you would like to output events to `.parquet` files, you can install the following ```pip install DarkNews[parquet]``` or ```pip install "DarkNews[parquet]"```.
 
-Similarly, to output events to any `hepmc2/3` or `hepevt` formtats, you can install both extras via ```pip install DarkNews[parquet,pyhepmc]``` or ```pip install "DarkNews[parquet,pyhepmc]"```.
+Similarly, to output events to any `hepmc2/3` or `hepevt` formats, you can install both extras via ```pip install DarkNews[parquet,pyhepmc]``` or ```pip install "DarkNews[parquet,pyhepmc]"```.
+
+The deep-inelastic regime needs ```pip install "DarkNews[dis]"``` and a set of parton distribution functions, which DarkNews does not bundle. Download one once with `DarkNews.pdf.install_set("CT18NNLO")`. See [Example 5](examples/Example_5_DIS.ipynb).
+
+---
+
+## Physics Model
+
+DarkNews evaluates all rates from a generic low-energy Lagrangian for neutral leptons and charged fermions coupled to vector and scalar bosons. By writing the most general form of the Lagrangian, we can cover a large range of models, each corresponding to a given choice of couplings to different mediators. We consider up to 3 heavy neutral leptons, one new spin-1 and one spin-0 mediator.
+
+In this section, we present the Lagrangian and conventions used in the code. All information contained here **supersedes** the accompanying publication. 
+We use the metric $(+,-,-,-)$, $\sigma^{\mu\nu} = \frac{i}{2}[\gamma^\mu, \gamma^\nu]$, $P_{L,R} = (1 \mp \gamma^5)/2$, and the covariant derivative $D_\mu = \partial_\mu - i g\, W^a_\mu T^a - i g^\prime\, Y B_\mu - i g_D\, Q_D X_\mu$, so that a fermion of charge $Q_f$ couples to the photon as $+e\, Q_f\, A_\mu \overline{f}\gamma^\mu f$ with $e > 0$.
+
+#### Electroweak inputs
+
+DarkNews is built for tree level calculations and momentum transfers typically smaller than the weak scale. Since v1.1.0, we use a single convention of the low-energy parameters. The three inputs are determined by the coupling strengths as measured at low $Q^2$:
+
+| Input | Value | Used for |
+|:------|:------|:---------|
+| $\alpha(0)$ | $1/137.036$ | dipole portal diagrams and the charge $e = \sqrt{4\pi\alpha(0)}$ in the kinetic-mixing coupling $e\,\epsilon$ |
+| $G_F$ | $1.16638 \times 10^{-5}$ GeV$^{-2}$ | $W$ and $Z$ diagrams and the Higgs expectation value $v = (\sqrt{2} G_F)^{-1/2}$ (note that $\rho \equiv M_W^2/M_Z^2 \cos^2\theta_W = 1$) |
+| $\sin^2\theta_W$ | $0.23863$ ($\overline{\rm MS}$ scheme at $Q^2 \to 0$) | The neutral-current couplings $T_3^f - 2 Q_f s_W^2$ and the $Z$-$Z^\prime$ mixing |
+
+The masses $m_W$ and $m_Z$ enter through the propagators and through the definitions $g^2 / 8 m_W^2 = G_F/\sqrt{2}$ and $g / c_W \equiv (4\sqrt{2}\, G_F)^{1/2}\, m_Z$. 
+
+The assumptions behind this choice are:
+
+- The tree-level relations among the inputs, $e = g\, s_W$ and $m_W = m_Z c_W$, which hold up to radiative corrections of several percent. 
+- The couplings do not run. $\alpha$ and $\sin^2\theta_W$ are fixed at their $Q^2 \to 0$ values in all regimes, including DIS.
+- The kinetic mixing $\epsilon$ is defined as the mixing with the photon at low energy, so that a light $Z^\prime$ couples to the electromagnetic current as $-\epsilon\, e\, Q_f$ with $e = \sqrt{4\pi\alpha(0)}$. The diagonalization of the three-portal model is carried out at tree level in terms of the hypercharge mixing $\chi$, with $\chi = (\epsilon / c_W)\,(e / e_{\rm tree})$ and $e_{\rm tree} = g\, s_W = 0.3157$. This keeps the tree-level cancellations exact, e.g., a light $Z^\prime$ does not couple to neutral SM fermions.
+
+Before version 1.1.0, we used the on-shell $\sin^2\theta_W = 0.22343$, $g/c_W$ from $G_F$ and $m_W$, and $e_{\rm tree}$ in the kinetic-mixing coupling. In some cases, dark photon cross sections have changed by about $\simeq 3\%$. For more, see the reports in [CHANGELOG.md](CHANGELOG.md).
+
+#### Neutral leptons
+
+The neutral leptons couple to the $Z$, the dark vector $Z^\prime$, the dark scalar $h^\prime$, and the photon as
+
+$$
+\mathcal{L} \supset \sum_{a < j} \left[ c_{aj}\, Z_\mu\, \overline{\nu_a} \gamma^\mu P_L N_j + d_{aj}\, Z^\prime_\mu\, \overline{\nu_a} \gamma^\mu P_L N_j + s_{aj}\, h^\prime\, \overline{\nu_a} P_R N_j + \frac{\mu^{\rm tr}_{aj}}{2}\, \overline{\nu_a} \sigma^{\mu\nu} P_R N_j\, F_{\mu\nu} \right] + {\rm h.c.},
+$$
+
+where $N_j$ is a heavy neutral lepton ($j = 4, 5, 6$), $F_{\mu\nu}$ is the photon field strength, and $\nu_a$ is a light flavor state ($a = e, \mu, \tau$) or a heavy state lighter than $N_j$. The operators mediate the decays $N_j \to \nu_a X$ and the production $\nu_a + (\rm target) \to N_j + (\rm recoil)$. For Majorana neutral leptons we include both the operator and its conjugate in the amplitude.
+
+A few common pitfalls include: 
+- $c_{aj}$ and $d_{aj}$ multiply $\gamma^\mu P_L$, not $\gamma^\mu$ or $\gamma^\mu(1-\gamma^5)$. In our convention, the Standard Model coupling of a light neutrino to the Z boson is $c_{\alpha\alpha} = g / 2 c_W$.
+
+- The dipole term gives $\Gamma(N_{\rm Dirac} \to \nu\gamma) = |\mu^{\rm tr}|^2 m_N^3 / 16\pi$ for a Dirac $N$ and $\Gamma(N_{\rm Majorana} \to \nu\gamma) = |\mu^{\rm tr}|^2 m_N^3 / 8\pi$ for a Majorana $N$. This agrees with [Magill et al.](https://arxiv.org/abs/1803.03262), [Brdar et al.](https://arxiv.org/abs/2007.15563), [Schwetz, Zhou, and Zhu](https://arxiv.org/abs/2105.09699), and [Kamp et al](https://arxiv.org/abs/2206.07100)
+
+- The scalar term is $s\, \overline{N} P_L \nu\, h^\prime + {\rm h.c.}$, so that it is the scalar analog of the dipole operator.
+
+#### Charged fermions
+
+The mediators couple to the charged fermions $f = e, \mu, u, d$ as
+
+$$
+\mathcal{L} \supset \sum_f \left[ e\, Q_f\, A_\mu\, \overline{f} \gamma^\mu f + Z_\mu\, \overline{f} \gamma^\mu \left( c_V^f - c_A^f \gamma^5 \right) f + Z^\prime_\mu\, \overline{f} \gamma^\mu \left( d_V^f - d_A^f \gamma^5 \right) f + h^\prime\, \overline{f} \left( d_S^f + i\, d_P^f \gamma^5 \right) f \right],
+$$
+
+with all couplings real, so that the Lagrangian is Hermitian. In the Standard Model, $c_V^f = \frac{g}{2 c_W}\left(T_3^f - 2 Q_f s_W^2\right)$ and $c_A^f = \frac{g}{2 c_W} T_3^f$. We assume lepton flavor universality in vector and axial vector couplings. The lepton-scalar couplings are (`dmuS`, `dmuP`) and default to those of electrons in the generic model. The nucleon vector couplings are given by $c_V^p = 2 c_V^u + c_V^d$ and $c_V^n = c_V^u + 2 c_V^d$, and can also be set directly in the generic model. We do not include couplings to heavier quarks.
+
+| Coupling | Input parameter (example) |
+|:---------|:--------------------------|
+| $c_{aj}$, $d_{aj}$, $s_{aj}$ | `c_mu4`, `d_mu4`, `s_mu4` |
+| $\mu^{\rm tr}_{aj}$ | `mu_tr_mu4` |
+| $c_V^f$, $c_A^f$ | `ceV`, `ceA`, `cuV`, `cuA`, `cdV`, `cdA` |
+| $d_V^f$, $d_A^f$ | `deV`, `deA`, `duV`, `duA`, `ddV`, `ddA` |
+| $d_S^f$, $d_P^f$ | `deS`, `deP`, `dmuS`, `dmuP`, `duS`, `duP`, `ddS`, `ddP` |
+| nucleons | `cprotonV`, `dneutronA`, `dprotonS`, ... |
+
+In the generic model (`GenericHNLModel`), all of these are inputs. The default $Z$ couplings of charged fermions are the Standard Model values. For all other couplings, the default is zero.
+
+#### Three-portal model
+
+The three-portal model (`ThreePortalModel`) extends the Standard Model by a dark gauge boson $X_\mu$ of a $U(1)_D$ symmetry, a dark scalar, and neutral leptons. A single one of the neutral lepton flavor states, $\nu_D$, carries dark charge. Before diagonalization,
+
+$$
+\mathcal{L} = \mathcal{L}_{\rm SM} - \frac{1}{4} X_{\mu\nu} X^{\mu\nu} - \frac{\sin\chi}{2}\, B_{\mu\nu} X^{\mu\nu} + \frac{m_X^2}{2}\, X_\mu X^\mu + \epsilon_Z\, m_Z^2\, Z^0_\mu X^\mu + g_D\, X_\mu\, \overline{\nu_D} \gamma^\mu P_L \nu_D - \lambda_{\Phi H}\, |\Phi|^2 |H|^2 + \mathcal{L}_{\Phi} + \mathcal{L}_{\nu\text{-mass}} ,
+$$
+
+where $B_{\mu\nu}$ is the hypercharge field strength and $Z^0_\mu = c_W W^3_\mu - s_W B_\mu$. The three portals are the kinetic mixing $\chi$, the Higgs portal $\lambda_{\Phi H}$, and the neutrino mixing contained in $\mathcal{L}_{\nu\text{-mass}}$. The term in $\epsilon_Z$ is an optional $Z$-$X$ mass mixing. The kinetic mixing is quoted as $\epsilon$, the mixing with the low-energy photon (see the electroweak inputs above). At tree level $\epsilon = c_W \chi$ and, to first order, $-\frac{\sin\chi}{2} B_{\mu\nu}X^{\mu\nu} = -\frac{\epsilon}{2} F_{\mu\nu}X^{\mu\nu} + \frac{\epsilon\, t_W}{2} Z^0_{\mu\nu}X^{\mu\nu}$. DarkNews does not assume a specific form for $\mathcal{L}_{\Phi}$ and $\mathcal{L}_{\nu\text{-mass}}$. So the couplings of neutral leptons and scalars enter through the mixing matrix $U$ and the scalar mixing angle $\theta$.
+
+*Gauge sector.* The kinetic term is made canonical by $B_\mu \to B_\mu - t_\chi X_\mu$ and $X_\mu \to X_\mu / c_\chi$. The mass matrix of $(Z^0, X)$ is then diagonalized by $Z^0 = c_\beta Z - s_\beta Z^\prime$ and $X = s_\beta Z + c_\beta Z^\prime$, with
+
+$$
+\tan 2\beta = \frac{2 \left( s_W t_\chi + \epsilon_Z / c_\chi \right)}{1 - s_W^2 t_\chi^2 - \left( m_X / m_Z c_\chi \right)^2 - 2 \epsilon_Z s_W t_\chi / c_\chi} ,
+$$
+
+and $|\beta| \leq \pi/4$ (fixed in v1.1.0), so that $\beta \to 0$ when the mixing vanishes. The photon is unaffected. In terms of the currents $J_3^\mu = \sum_f T_3^f\, \overline{f}\gamma^\mu P_L f$ (including the active neutrinos), $J_{\rm EM}^\mu = \sum_f Q_f\, \overline{f}\gamma^\mu f$, and $J_D^\mu = \overline{\nu_D}\gamma^\mu P_L \nu_D$,
+
+$$
+\mathcal{L} \supset e\, A_\mu J_{\rm EM}^\mu + Z_\mu \left[ \frac{g}{c_W} \left( c_\beta + s_\beta s_W t_\chi \right) J_3^\mu - \frac{g}{c_W} \left( c_\beta s_W^2 + s_\beta s_W t_\chi \right) J_{\rm EM}^\mu + \frac{g_D\, s_\beta}{c_\chi}\, J_D^\mu \right] + Z^\prime_\mu \left[ \frac{g}{c_W} \left( c_\beta s_W t_\chi - s_\beta \right) J_3^\mu - \frac{g}{c_W} \left( c_\beta s_W t_\chi - s_\beta s_W^2 \right) J_{\rm EM}^\mu + \frac{g_D\, c_\beta}{c_\chi}\, J_D^\mu \right] .
+$$
+
+The couplings of the charged fermions to the $Z^\prime$ are therefore
+
+$$
+d_V^f = \frac{g}{2 c_W} \left[ \left( c_\beta s_W t_\chi - s_\beta \right) T_3^f - 2 Q_f \left( c_\beta s_W t_\chi - s_\beta s_W^2 \right) \right], \qquad d_A^f = \frac{g}{2 c_W} \left( c_\beta s_W t_\chi - s_\beta \right) T_3^f ,
+$$
+
+and $c_V^f$, $c_A^f$ follow in the same way from the $Z$ bracket. For a light $Z^\prime$ with kinetic mixing only, $\beta \simeq s_W \chi$ and
+
+$$
+d_V^f \simeq - e\, \epsilon\, Q_f, \qquad d_A^f \simeq 0, \qquad \text{i.e.,} \quad \mathcal{L} \supset - \epsilon\, e\, Z^\prime_\mu J_{\rm EM}^\mu ,
+$$
+
+which is $+e\epsilon$ for the electron, $-e\epsilon$ for the proton, and zero for the neutron. Here $e = \sqrt{4\pi\alpha(0)}$, by the definition of $\epsilon$.
+
+*Neutral leptons.* The flavor states are $\nu_\alpha = \sum_i U_{\alpha i}\, \nu_i$ and $\nu_D = \sum_i U_{D i}\, \nu_i$, with $\nu_{i \geq 4} \equiv N_i$. In the mass basis the currents contain $C_{ij} = \sum_\alpha U^*_{\alpha i} U_{\alpha j}$ and $D_{ij} = U^*_{D i} U_{D j}$, and
+
+$$
+c_{ij} = \frac{g}{2 c_W} \left( c_\beta + s_\beta s_W t_\chi \right) C_{ij} + \frac{g_D\, s_\beta}{c_\chi}\, D_{ij}, \qquad d_{ij} = \frac{g}{2 c_W} \left( c_\beta s_W t_\chi - s_\beta \right) C_{ij} + \frac{g_D\, c_\beta}{c_\chi}\, D_{ij} .
+$$
+
+Unitarity, $C_{ij} + D_{ij} = \delta_{ij}$, fixes the couplings of a light flavor $\alpha$ to a heavy state $N$ to have opposite signs for the two currents. To leading order in the mixings,
+
+$$
+c_{\alpha N} \simeq \frac{g}{2 c_W}\, U_{\alpha N}, \qquad d_{\alpha N} \simeq - g_D\, U_{\alpha N}\, |U_{D N}|^2, \qquad d_{N N} \simeq g_D\, |U_{D N}|^2 .
+$$
+
+*Scalar sector.* After symmetry breaking, the Higgs portal mixes the Standard Model Higgs $h^0$ with the dark scalar $\varphi^0$: $h^0 = c_\theta\, h + s_\theta\, h^\prime$ and $\varphi^0 = - s_\theta\, h + c_\theta\, h^\prime$. The Higgs couples as $-\frac{m_f}{v}\, h^0\, \overline{f} f$ with $v \simeq 246$ GeV, so that
+
+$$
+\mathcal{L} \supset - s_\theta \sum_f \frac{m_f}{v}\, h^\prime\, \overline{f} f \quad \Rightarrow \quad d_S^f = - s_\theta\, \frac{m_f}{v}, \qquad d_P^f = 0, \qquad d_S^{p,n} = - s_\theta\, \frac{f_N\, m_N}{v} ,
+$$
+
+with $f_N \simeq 0.3$ the Higgs-nucleon coupling. The couplings of the neutral leptons to the scalar and to the photon, $s_{aj}$ and $\mu^{\rm tr}_{aj}$, are inputs of the model.
+
+The rederivation of the matrix elements from the Lagrangians above can be found in the [`mathematica`](mathematica) folder.
 
 ---
 
@@ -191,11 +311,11 @@ Here follows a complete description of the pandas dataframe:
 | **P\_decay\_ell\_plus**   | 0, 1, 2, 3  | `float`  | 4-momenta of e+ (if it exists)|
 | **P\_decay\_N\_daughter** | 0, 1, 2, 3  | `float`  | 4-momenta of HNL\_daughter / nu\_daughter |
 | **pos_scatt**             | 0, 1, 2, 3  | `float`  | upscattering position|
-| **pos_decay**             | 0, 1, 2, 3  | `float`  | decay position of primary particle (N\_parent) -- no secondary decay position is saved. |
-| **w\_decay\_rate\_0**     | <!-- --> | `float`  | Weight of the decay rate of primary unstable particle: &Sigma;<sub>i</sub> w<sub>i</sub> = &Gamma;<sub>N</sub> |
-| **w\_decay\_rate\_1**     | <!-- --> | `float`  | Weight of the decay rate of secondary unstable particle: &Sigma;<sub>i</sub> w<sub>i</sub> = &Gamma;<sub>X</sub> |
-| **w\_event\_rate**        | <!-- --> | `float`  | Weight for the event rate: &Sigma;<sub>i</sub> w<sub>i</sub> = event rate |
-| **w\_flux\_avg\_xsec**    | <!-- --> | `float`  | Weight of the flux averaged cross section: &Sigma;<sub>i</sub> w<sub>i</sub> = int(sigma &sdot; flux) &sdot; exposure |
+| **pos_decay**             | 0, 1, 2, 3  | `float`  | decay position of primary particle (N\_parent). No secondary decay position is saved. |
+| **w\_decay\_rate\_0**     | <!-- --> | `float`  | Weight of the decay rate of primary unstable particle: $\sum_i w_i = \Gamma_N$ |
+| **w\_decay\_rate\_1**     | <!-- --> | `float`  | Weight of the decay rate of secondary unstable particle: $\sum_i w_i = \Gamma_X$ |
+| **w\_event\_rate**        | <!-- --> | `float`  | Weight for the event rate: $\sum_i w_i$ = event rate |
+| **w\_flux\_avg\_xsec**    | <!-- --> | `float`  | Weight of the flux averaged cross section: $\sum_i w_i = \int \sigma \, \phi \, dE \times$ exposure |
 | **target**                | <!-- --> | *string* | Name of the target object, it will typically be a nucleus |
 | **target\_pdgid**         | <!-- --> | `int`    | PDG id of the target |
 | **scattering\_regime**    | <!-- --> | *string* | Regime can be coherent, p-el, n-el, or DIS |
@@ -242,7 +362,7 @@ Parameters marked as *internal* can not be specified as they are automatically c
 
 |<!-- -->|<!-- -->|<!-- -->|<!-- -->|
 |:------------|:-----------------------:|:----------------------------|-------------:|
-| **mzprime** | `float`                 | Mass of Z'                  | 1.25         |
+| **mzprime** | `float`                 | Mass of $Z^\prime$                  | 1.25         |
 | **m4**      | `float`                 | Mass of the fourth neutrino | 0.14         |
 | **m5**      | `float`                 | Mass of the fifth neutrino  | `None`       |
 | **m6**      | `float`                 | Mass of the sixth neutrino  | `None`       |
@@ -269,11 +389,11 @@ Parameters marked as *internal* can not be specified as they are automatically c
 
 |<!-- -->|<!-- -->|<!-- -->|<!-- -->|
 |:-------------------|:-------:|:-------------------------------------------------------------------------------|-----------:|
-| **gD**             | `float` | U(1)<sub>d</sub> dark coupling g<sub>D</sub>                                   | 1.0        |
-| **alphaD**         | `float` | U(1)<sub>d</sub> &alpha;<sub>dark</sub> = (g<sub>D</sub><sup>2</sup> / 4 &pi;) | *internal* |
-| **epsilon**        | `float` | &epsilon;                                                                      | 0.01       |
-| **epsilon2**       | `float` | &epsilon;<sup>2</sup>                                                          | *internal* |
-| **alpha_epsilon2** | `float` | &alpha;<sub>QED</sub> &sdot; &epsilon;<sup>2</sup>                             | *internal* |
+| **gD**             | `float` | $U(1)_d$ dark coupling $g_D$                                   | 1.0        |
+| **alphaD**         | `float` | $U(1)_d$ $\alpha_{\rm dark} = g_D^2 / 4\pi$ | *internal* |
+| **epsilon**        | `float` | $\epsilon$                                                                      | 0.01       |
+| **epsilon2**       | `float` | $\epsilon^2$                                                          | *internal* |
+| **alpha_epsilon2** | `float` | $\alpha_{\rm QED} \cdot \epsilon^2$                             | *internal* |
 | **chi**            | `float` | Kinetic mixing parameter                                                       | `None`     |
 
 ##### Transition magnetic moment
@@ -306,14 +426,35 @@ Parameters marked as *internal* can not be specified as they are automatically c
 
 |<!-- -->|<!-- -->|<!-- -->|<!-- -->|
 |:---------------|:------:|:------------------------------------------|--------:|
-| **nopelastic** | `bool` | Do not generate proton elastic events     | `False` |
-| **nocoh**      | `bool` | Do not generate coherent events           | `False` |
+| **scattering_regimes** | `list` | Regimes to generate, among `"coherent"`, `"p-el"`, `"n-el"`, and `"DIS"`. This is the preferred way to choose them | `None` |
+| **dis_pdf**    | `string` | Name of the parton distribution set, required by the `"DIS"` regime. The Python interface also takes a `DarkNews.pdf.PDFSet` | `None` |
+| **nopelastic** | `bool` | Do not generate proton elastic events (kept for backward compatibility) | `False` |
+| **nocoh**      | `bool` | Do not generate coherent events (kept for backward compatibility) | `False` |
+| **include_nelastic** | `bool` | Generate neutron elastic events (kept for backward compatibility) | `False` |
 | **noHC**       | `bool` | Do not include helicity conserving events | `False` |
 | **noHF**       | `bool` | Do not include helicity flipping events   | `False` |
 | **decay_products** | `["e+e-","mu+mu-","photon"]` | Decay process of interest | "e+e-" |
 | **enforce_prompt** | `bool` | Force particles to decay promptly | `False` |
 | **nu_flavors**     | `["nu_e","nu_mu","nu_tau","nu_e_bar","nu_mu_bar","nu_tau_bar"]` | Projectile neutrino | `["nu_mu"]` |
 | **sample_geometry**     | `sample_geometry` | Whether to sample the detector geometry using DarkNews. If False or a geometry function is not found, the upscattering position is assumed to be (0,0,0,0). | `True` |
+
+`scattering_regimes` is used as given. If it is not set, DarkNews generates coherent and proton-elastic events, and the three older switches apply: `nocoh` and `nopelastic` remove a regime, and `include_nelastic` adds neutron-elastic events. The DIS regime is only generated on request, since it needs a set of parton distribution functions (see [Installation](#installation)). For instance, to generate all four regimes at MINERvA for the dipole portal,
+
+```sh
+dn_gen --experiment minerva_me_fhc --m4 1.0 --mu_tr_mu4 1e-6 --Umu4 0 --epsilon 0 --decay_product photon --scattering_regimes coherent p-el n-el DIS --dis_pdf CT18NNLO
+```
+
+or, in Python,
+
+```python
+from DarkNews import GenLauncher
+
+gen = GenLauncher(
+    experiment="minerva_me_fhc", m4=1.0, mu_tr_mu4=1e-6, Umu4=0.0, epsilon=0.0, decay_product="photon",
+    scattering_regimes=["coherent", "p-el", "n-el", "DIS"], dis_pdf="CT18NNLO",
+)
+df = gen.run()
+```
 
 #### Code behavior options
 
@@ -374,7 +515,7 @@ In the following there are the main rules to specify the parameters:
   - mathematical expression (which will results in `float` or `int` numbers): see section below
   - lists: by encapsulating them into square brackets, separating each element with a comma; elements can be string, numbers, mathematical expressions or all of them together.
 - When using mathematical expression, the following rules should be applied:
-  - numbers can be specified as usual: `5` is integer, `5.0` is float (but `5.` will result in an error), `5e10` is the float number 5*10^10
+  - numbers can be specified as usual: `5` is integer, `5.0` is float (but `5.` will result in an error), `5e10` is the float number $5\times 10^{10}$
   - `+`, `-`, `*`, `/` are the usual mathematical operators;
   - `^` is used to make powers (do not use `**`);
   - it is possible to use round brackets `(` and `)`
@@ -477,7 +618,7 @@ The following parameters must be present (in general it is possible to specify a
 |:-----------------------------|:-----------------:|:-----------------------------------------------------------------------------------------------------------|
 | **name**                     | `string`          | Name of the experiment (your are free to use capital letters, when needed)                                 |
 | **fluxfile**                 | `string`          | Path of the fluxes file with respect to the experiment file directory                                      |
-| **flux_norm**                | `float`           | Flux normalization factor: **all fluxes should be normalized so that the units are nus/cm&sup2;/GeV/POT**  |
+| **flux_norm**                | `float`           | Flux normalization factor: **all fluxes should be normalized so that the units are nus/cm$^2$/GeV/POT**  |
 | **erange**                   | list of `float`   | Neutrino energy range `[<min>, <max>]` in GeV                                                              |
 | **nuclear_targets**          | list of `string`  | Detector materials in the form of `"<element_name><mass_number>"` (e.g. `"Ar40"`)                          |
 | **fiducial_mass**            | `float`           | Fiducial mass in tons                                                                                      |
@@ -488,9 +629,9 @@ The following parameters must be present (in general it is possible to specify a
 
 The only geometries currently implemented in DarkNews are:
 
-- MiniBooNE -- a sphere with origin (0,0,0,0) and radius 574.6 cm.
-- SBND -- a box with sides 4m x 4m x 5m.
-- MicroBooNE -- the geometry of the cryostat. This is just a junction of a tube with two spherical caps.
+- MiniBooNE: a sphere with origin (0,0,0,0) and radius 574.6 cm.
+- SBND: a box with sides 4m x 4m x 5m.
+- MicroBooNE: the geometry of the cryostat. This is just a junction of a tube with two spherical caps.
 
 Times of interactions are always set to 0, and any additional delay due to the N lifetime is taken in to account. All other experiments spit out events with spatial coordinates (0,0,0).
 
@@ -509,21 +650,34 @@ Parts of this repository were written with the help of an AI assistant (Claude).
 
 The physics of versions up to 1.0 (amplitudes, phase space, and decay rates) was derived independently, as described in the accompanying paper.
 
-In version 1.1, the matrix elements were re-derived and repackaged with Claude in the notebooks located in [`mathematica`](mathematica) folder. The results are checked against version 1.0, with explicit spinor calculations, and against textbook formulas in the tests. The differences with respect to version 1.0 are discussed in [CHANGELOG.md](CHANGELOG.md) and include minor corrections, including a new minus sign in the Z-Z' interference term in scattering, and the addition of dipole-vector and W-scalar intereference terms.
-Claude also found a bug in the mass-mixed Z' scenario related to the range of `beta`.
-These are irrelevant for most applications of DarkNews thus far.
+In version 1.1, the matrix elements were re-derived and repackaged with Claude in the notebooks located in [`mathematica`](mathematica) folder. The results are checked against version 1.0, with explicit spinor calculations, and against some textbook formulas in the tests. The differences with respect to version 1.0 are discussed in [CHANGELOG.md](CHANGELOG.md) and include minor corrections, including a new minus sign in the $Z$-$Z^\prime$ interference term in scattering, the addition of dipole-vector and $W$-scalar intereference terms, and how couplings and electroweak inputs are assigned/handled.
+Claude also found a bug in the mass-mixed $Z^\prime$ scenario related to the range of `beta`.
+Most of these are irrelevant for applications of DarkNews. 
+The largest shift was the consistent electroweak inputs which shifts dark photon benchmarks by about 3 to 4%.
 
 Claude was used to modernize the package structure, versioning, deployment, and installation, as well as used for a fair amount of minor debugging.
 
 ## To-do
 
-[NOTES.md](NOTES.md) discuss future improvements and preliminary tests of possible new features. Some known limitations and ideas include:
+<!-- [NOTES.md](NOTES.md) discuss future improvements and preliminary tests of possible new features.  -->
+Some known limitations and ideas include:
 
 * Standard Model limit: `m4 = 0`, CEvNS, and neutrino-electron scattering (issue #26).
-* Electron antineutrinos on electrons: the s-channel W diagram is not implemented.
-* Dipole amplitudes on neutrons lose precision at high energy: 2e-6 of the cross section at 500 GeV and 2e-3 at 100 TeV.
-* HEPevt and HepMC output: the HNL and the daughter neutrino produced by antineutrinos are not labeled as antiparticles.
-* Helicity frame: production uses the center-of-mass frame and decays use the lab flight direction.
-* On-shell mediator decays: generated isotropically, ignoring polarization.
-* The 4% shift in the seeded SM rate before version 1.0 was not traced.
-* PR #39: its guard for on-shell flags when the mediator coupling is zero is not ported.
+
+* s-channel $W$ diagram in nuebar-e scattering not implemented.
+
+* Dipole amplitudes on neutrons lose precision at high energy. Likely this requires some cleverer expressions for the cross section or evaluation at the amplitude level.
+
+* HEPevt and HepMC output: HNL and daughter neutrinos produced by antineutrinos not labeled as antiparticles.
+
+* Helicity frame: propagate the HNL polarization vector not just $h=\pm$.
+
+* On-shell mediator decays are generated isotropically.
+
+* PR #39: guards for on-shell flags when the mediator coupling is zero
+
+* running of $\alpha$ and of $\sin^2\theta_W$ with $Q^2$. This likely matters for DIS and for heavy $m_{Z^\prime}$ . We already have `const.runningAlphaQED` but not used.Same for neutral-current couplings and $\rho \neq 1$.
+
+* scheme dependence of kinetic and mass mixing.
+
+* Nucleon neutral-current form factors should include strange-quark contribution. Might want to experiment with different axial mass and couplings.

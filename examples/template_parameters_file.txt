@@ -110,6 +110,8 @@
 # theta = 
 # decay_product = 
 # experiment = 
+# scattering_regimes = 
+# dis_pdf = 
 # nopelastic = 
 # nocoh = 
 # noHC = 
