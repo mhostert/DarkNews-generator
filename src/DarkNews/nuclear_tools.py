@@ -111,6 +111,31 @@ class NuclearTarget:
     def get_constituent_quarks(self, pdf=None):
         return self.PartonicContent(self, pdf=pdf)
 
+    # atomic electrons, for neutrino-electron upscattering
+    def get_constituent_electron(self):
+        return self.AtomicElectron(self)
+
+    class AtomicElectron:
+        """A free electron at rest, one of the Z atomic electrons of the target. It is point-like."""
+
+        def __init__(self, nucleus):
+            self.nucleus = nucleus
+            self.name = f"electron_in_{nucleus.name}"
+            self.mass = const.m_e
+            self.charge = -1
+            self.Z = 0
+            self.N = 0
+            self.A = 0
+            self.pdgid = 11
+
+            self.is_hadron = False
+            self.is_nucleus = False
+            self.is_nucleon = False
+            self.is_proton = False
+            self.is_neutron = False
+            self.is_bound_nucleon = False
+            self.is_electron = True
+
     class PartonicContent:
         """Partonic (DIS) content of the nuclear target.
 
@@ -229,24 +254,16 @@ def assign_form_factors(target):
             logger.warning(f"Warning: could not compute the nuclear form factor for {target.name}. Taking it to be vanishing.")
             fcoh = zero_func
 
-        ### FIX ME -- No nuclear magnetic moments so far
-        target.F1_EM = fcoh  # Dirac FF
-        target.F2_EM = zero_func  # Pauli FF
-
-        ### FIX ME -- need to find the correct NC form factor
-        # target.F1_NC = partial(nuclear_F1_FHelmz_NC, target.A) # Dirac FF
-        target.F1_NC = fcoh  # Dirac FF
-        target.F2_NC = zero_func  # Pauli FF
-        target.F3_NC = zero_func  # Axial FF
+        # One form factor for every mediator: the charge distribution, normalized to one at Q2 = 0.
+        # We neglect nuclear magnetic moments and assume the same distribution for protons and neutrons.
+        target.F1_EM = fcoh
+        target.FS = fcoh
 
     # Nucleons
     elif target.is_nucleon:
         target.F1_EM = partial(nucleon_F1_EM, tau3=target.tau3)  # Dirac FF
         target.F2_EM = partial(nucleon_F2_EM, tau3=target.tau3)  # Pauli FF
-
-        target.F1_NC = partial(nucleon_F1_NC, tau3=target.tau3)  # Dirac FF
-        target.F2_NC = partial(nucleon_F2_NC, tau3=target.tau3)  # Pauli FF
-        target.F3_NC = partial(nucleon_F3_NC, tau3=target.tau3)  # Axial FF
+        target.FS = partial(nucleon_FS, tau3=target.tau3)  # scalar FF
 
     else:
         logger.error(f"Could not find hadronic target {target.name}.")
@@ -344,37 +361,66 @@ def D(Q2):
 
 
 ## nucleon
+#
+# All nucleon form factors are built from the Sachs form factors in the dipole approximation,
+#
+#     G_E^p = D,    G_M^p = mu_p D,    G_E^n = 0,    G_M^n = mu_n D,
+#
+# with mu_p = MAG_P and mu_n = MAG_N the total magnetic moments in nuclear magnetons, and
+#
+#     F1 = (G_E + tau G_M) / (1 + tau),    F2 = (G_M - G_E) / (1 + tau),    tau = Q2 / 4 M^2.
+#
+# The electromagnetic form factors carry the electric charge and nothing else. The couplings of a
+# mediator to the nucleon are applied in DarkNews.amplitudes.target_currents, which combines the
+# proton and neutron form factors with the quark couplings of the model (isospin symmetry, no strange
+# quarks).
+def _sachs(Q2, tau3):
+    GE = D(Q2) * (1 + tau3) / 2.0
+    GM = D(Q2) * (MAG_P + MAG_N + tau3 * (MAG_P - MAG_N)) / 2.0
+    return GE, GM
+
+
 def nucleon_F1_EM(Q2, tau3):
-    # pick nucleon mag moment
-    MAG = (MAG_P + MAG_N + tau3 * (MAG_P - MAG_N)) / 2.0
-    tau = -Q2 / 4.0 / const.m_proton**2
-    return (D(Q2) - tau * MAG * D(Q2)) / (1 - tau)
+    """Dirac form factor of the proton (tau3 = +1) or the neutron (tau3 = -1)."""
+    tau = Q2 / 4.0 / const.m_proton**2
+    GE, GM = _sachs(Q2, tau3)
+    return (GE + tau * GM) / (1 + tau)
 
 
 def nucleon_F2_EM(Q2, tau3):
-    # pick nucleon mag moment
-    MAG = (MAG_P + MAG_N + tau3 * (MAG_P - MAG_N)) / 2.0
-    tau = -Q2 / 4.0 / const.m_proton**2
-    return (MAG * D(Q2) - D(Q2)) / (1 - tau)
+    """Pauli form factor of the proton (tau3 = +1) or the neutron (tau3 = -1)."""
+    tau = Q2 / 4.0 / const.m_proton**2
+    GE, GM = _sachs(Q2, tau3)
+    return (GM - GE) / (1 + tau)
 
 
-def nucleon_F1_NC(Q2, tau3):
-    tau = -Q2 / 4.0 / const.m_proton**2
-    f = (0.5 - const.s2w) * (tau3) * (1 - tau * (1 + MAG_P - MAG_N)) / (1 - tau) - const.s2w * (1 - tau * (1 + MAG_P + MAG_N)) / (1 - tau)
-    return f * D(Q2)
-
-
-def nucleon_F2_NC(Q2, tau3):
-    tau = -Q2 / 4.0 / const.m_proton**2
-    f = (0.5 - const.s2w) * (tau3) * (MAG_P - MAG_N) / (1 - tau) - const.s2w * (MAG_P + MAG_N) / (1 - tau)
-    return f * D(Q2)
-
-
-def nucleon_F3_NC(Q2, tau3):
+def nucleon_GA(Q2):
+    """Isovector axial form factor, g_A (1 + Q2 / M_A^2)^-2, normalized to g_A = Delta u - Delta d."""
     MA = 1.02  # GeV
     gA = 1.26
-    f = gA * tau3 / 2.0 / (1 + Q2 / MA**2) ** 2
-    return f
+    return gA / (1 + Q2 / MA**2) ** 2
+
+
+def nucleon_GP(Q2):
+    """Induced pseudoscalar form factor of the isovector axial current, from pion-pole dominance.
+
+    In the convention of the vertex -GA gamma^mu gamma5 - GP q^mu gamma5 / M, partial conservation of
+    the axial current gives GP = 2 M^2 GA / (m_pi^2 + Q2), so that the divergence of the current is
+    2 M GA m_pi^2 / (m_pi^2 + Q2). It enters the cross section with the mass of the HNL and controls
+    the longitudinal part of the exchange of a light vector with axial couplings.
+    """
+    return 2 * const.m_proton**2 * nucleon_GA(Q2) / (const.m_charged_pion**2 + Q2)
+
+
+def nucleon_FS(Q2, tau3):
+    """Scalar form factor of the nucleon, normalized to one at Q2 = 0.
+
+    There is no model input here. We keep the choice of DarkNews 1.0, the Dirac form factor of a
+    unit charge with the magnetic moment of the nucleon.
+    """
+    tau = Q2 / 4.0 / const.m_proton**2
+    MAG = (MAG_P + MAG_N + tau3 * (MAG_P - MAG_N)) / 2.0
+    return D(Q2) * (1 + tau * MAG) / (1 + tau)
 
 
 # symmetrized fermi nuclear

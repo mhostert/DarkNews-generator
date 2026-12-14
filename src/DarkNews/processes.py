@@ -4,7 +4,7 @@ import logging
 import numpy as np
 import vegas as vg
 
-from DarkNews import MC, const, integrands, model, pdg
+from DarkNews import MC, const, integrands, pdg
 from DarkNews import amplitudes as amps
 from DarkNews import decay_rates as dr
 from DarkNews import phase_space as ps
@@ -35,6 +35,11 @@ def _with_extras(value, norm, integrator, return_norm, return_integrator):
     return out
 
 
+def _all_zero(vectors):
+    """True if every effective coupling of every diagram vanishes."""
+    return all(np.all(np.asarray(c) == 0) for couplings in vectors.values() for c in couplings)
+
+
 class UpscatteringProcess:
     def __init__(self, nu_projectile, nu_upscattered, nuclear_target, scattering_regime, TheoryModel, helicity, dis_pdf=None):
         """
@@ -43,7 +48,7 @@ class UpscatteringProcess:
 
         Attributes:
             nuclear_target (object): The nuclear target involved in the scattering process.
-            scattering_regime (str): The regime of scattering, e.g., 'coherent', 'p-el' (proton elastic), 'n-el' (neutron elastic).
+            scattering_regime (str): The regime of scattering: 'coherent', 'p-el' (proton elastic), 'n-el' (neutron elastic), 'DIS', or 'electron' (atomic electrons).
             target (object): The actual target of the scattering, which could be the whole nucleus, a constituent nucleon, or constituent quarks, depending on the scattering regime.
             target_multiplicity (int): The number of targets involved in the scattering process, relevant for calculating cross sections.
             nu_projectile (object): The incoming neutrino involved in the upscattering process.
@@ -54,9 +59,7 @@ class UpscatteringProcess:
             mzprime (float): The mass of the Z' boson in the theory model, if applicable.
             mhprime (float): The mass of the H' boson in the theory model, if applicable.
             m_ups (float): The mass of the upscattered neutrino.
-            Cij, Cji, Vij, Vji, Sij, Sji, Tij, Tji (float): Coupling constants for the interaction vertices involved in the upscattering process.
-            Chad, Vhad, Shad (float): Hadronic coupling constants for the interaction vertices.
-            Cprimehad (float): Mass-mixed vertex coupling constant for the hadronic interaction.
+            Cij, Vij, Sij, Tij (float): Couplings of the projectile and the upscattered neutrino to the Z, Z', h', and photon (dipole).
             Ethreshold (float): The minimum energy threshold for the upscattering process to occur.
             vectorized_total_xsec (function): A vectorized function to calculate the total cross section for the upscattering process.
             calculable_diagrams (list): A list of diagrams that can be calculated for the upscattering process.
@@ -78,6 +81,8 @@ class UpscatteringProcess:
             self.target = self.nuclear_target.get_constituent_nucleon("neutron")
         elif self.scattering_regime == "DIS":
             self.target = self.nuclear_target.get_constituent_quarks(pdf=dis_pdf)
+        elif self.scattering_regime == "electron":
+            self.target = self.nuclear_target.get_constituent_electron()
         else:
             logger.error(f"Scattering regime {scattering_regime} not supported.")
 
@@ -89,10 +94,11 @@ class UpscatteringProcess:
         elif self.scattering_regime == "n-el":
             self.target_multiplicity = self.nuclear_target.N
         elif self.scattering_regime == "DIS":
-            # The DIS structure function (DarkNews.pdf.em_structure_function) already
-            # sums over the Z protons and N neutrons of the nucleus, so no extra
-            # constituent multiplicity is applied here.
+            # The DIS cross section (amplitudes.dis_diff_xsec_dxdy_terms) already sums over the
+            # Z protons and N neutrons of the nucleus, so no extra multiplicity is applied here.
             self.target_multiplicity = 1
+        elif self.scattering_regime == "electron":
+            self.target_multiplicity = self.nuclear_target.Z
         else:
             logger.error(f"Scattering regime {self.scattering_regime} not supported.")
 
@@ -121,44 +127,26 @@ class UpscatteringProcess:
         self.is_antineutrino = int(nu_projectile.pdgid) < 0
         self.projectile_axial_sign = -1.0 if self.is_antineutrino else +1.0
 
-        self.Cij = TheoryModel.c_aj[pdg.get_lepton_index(nu_projectile), pdg.get_HNL_index(nu_upscattered)]
-        self.Cji = self.Cij
-        self.Vij = TheoryModel.d_aj[pdg.get_lepton_index(nu_projectile), pdg.get_HNL_index(nu_upscattered)]
-        self.Vji = self.Vij
-        self.Sij = TheoryModel.s_aj[pdg.get_lepton_index(nu_projectile), pdg.get_HNL_index(nu_upscattered)]
-        self.Sji = self.Sij
-        self.Tij = TheoryModel.t_aj[pdg.get_lepton_index(nu_projectile), pdg.get_HNL_index(nu_upscattered)]
-        self.Tji = self.Tij
+        # The model matrices multiply the operators nubar_a (...) N_j, which mediate the decay. Production
+        # runs through their Hermitian conjugates, hence the complex conjugation (a no-op for real couplings).
+        a, j = pdg.get_lepton_index(nu_projectile), pdg.get_HNL_index(nu_upscattered)
+        self.Cij = np.conj(TheoryModel.c_aj[a, j])
+        self.Vij = np.conj(TheoryModel.d_aj[a, j])
+        self.Sij = np.conj(TheoryModel.s_aj[a, j])
+        self.Tij = np.conj(TheoryModel.t_aj[a, j])
 
-        ###############
-        # Hadronic vertices
-        if self.target.is_nucleus:
-            self.Chad = TheoryModel.cprotonV * self.target.Z + TheoryModel.cneutronV * self.target.N
-            self.Vhad = TheoryModel.dprotonV * self.target.Z + TheoryModel.dneutronV * self.target.N
-            self.Shad = TheoryModel.dprotonS * self.target.Z + TheoryModel.dneutronS * self.target.N
-        elif self.target.is_proton:
-            self.Chad = TheoryModel.cprotonV
-            self.Vhad = TheoryModel.dprotonV
-            self.Shad = TheoryModel.dprotonS
-        elif self.target.is_neutron:
-            self.Chad = TheoryModel.cneutronV
-            self.Vhad = TheoryModel.dneutronV
-            self.Shad = TheoryModel.dneutronS
-        elif getattr(self.target, "is_partonic", False):
-            # DIS: the dipole, Z and Z' channels each set their own parton-level
-            # couplings on a struck-quark clone of this process (see amplitudes.py), so
-            # the nucleus-level hadronic couplings are unused and zeroed here. The scalar
-            # and mass-mixing portals have no DIS channel.
-            self.Chad = 0.0
-            self.Vhad = 0.0
-            self.Shad = 0.0
+        # The couplings and form factors of the target are assembled in amplitudes.target_currents from the
+        # quark and nucleon couplings of the model.
 
-        # If three portal model, set mass-mixed vertex
-        if isinstance(TheoryModel, model.ThreePortalModel):
-            # mass mixed vertex
-            self.Cprimehad = self.Chad * TheoryModel.epsilonZ
-        else:
-            self.Cprimehad = 0.0
+        # W exchange, nu_e e -> e (W e -> N): electron targets and electron neutrinos only. It needs
+        # the mixing U_eN, which only the three-portal model defines. The s-channel diagram of
+        # electron antineutrinos is not implemented.
+        self.w_mixing = None
+        if getattr(self.target, "is_electron", False) and pdg.get_lepton_index(nu_projectile) == const.ind_e and hasattr(TheoryModel, "Ulep"):
+            if self.is_antineutrino:
+                logger.warning("W exchange is not implemented for electron antineutrinos on electrons. Only the neutral-current diagrams are included.")
+            else:
+                self.w_mixing = TheoryModel.Ulep[const.ind_e, pdg.get_HNL_index(nu_upscattered)]
 
         # Neutrino energy threshold
         self.Ethreshold = self.m_ups**2 / 2.0 / self.MA + self.m_ups
@@ -170,6 +158,25 @@ class UpscatteringProcess:
         )
 
         self.calculable_diagrams = find_calculable_diagrams(TheoryModel)
+
+    def vanishes(self):
+        """True if the cross section is identically zero in this model.
+
+        This is the case if the projectile does not couple to the upscattered state, or if the target
+        does not couple to any mediator that they exchange. We evaluate the effective couplings of all
+        diagrams at three values of Q2, with the same functions as the cross section. For DIS only the
+        couplings of the neutral leptons are checked.
+        """
+        if self.scattering_regime == "DIS":
+            return all(c == 0 for c in (self.Cij, self.Vij, self.Sij, self.Tij))
+        M = self.target.mass
+        Enu = 2 * self.Ethreshold + 1.0
+        s = M**2 + 2 * M * Enu
+        Q2min, Q2max = ps.upscattering_Q2min(Enu, self.m_ups, M), ps.upscattering_Q2max(Enu, self.m_ups, M)
+        Q2 = np.minimum(Q2min + np.array([1e-4, 1e-3, 1e-2]), 0.9 * Q2max)
+        t = -Q2
+        u = 2 * M**2 + self.m_ups**2 - s - t
+        return _all_zero(amps._effective_couplings(self, amps.target_currents(self, Q2), t, u, M))
 
     def scalar_total_xsec(
         self,
@@ -264,11 +271,22 @@ class UpscatteringProcess:
 
 
 class FermionDileptonDecay:
-    def __init__(self, nu_parent, nu_daughter, final_lepton1, final_lepton2, TheoryModel, h_parent=-1):
+    def __init__(self, nu_parent, nu_daughter, final_lepton1, final_lepton2, TheoryModel, h_parent=-1, conjugate=False):
+        """
+        The decay N_i -> N_j l^- l^+ of an HNL with helicity label h_parent.
+
+        conjugate=True describes the HNL made by an antineutrino: the Nbar for a Dirac HNL, and the N
+        of opposite helicity for a Majorana HNL. Its helicity is -h_parent (see UpscatteringProcess).
+        By CP its decay is that of an N of helicity h_parent with l^- and l^+ exchanged, so the rate is
+        evaluated with the same expressions and the two leptons trade places in the events and in
+        differential_width. The exchange matters when the leptons have axial couplings or W exchange
+        contributes. Two-body decays need no exchange.
+        """
 
         self.TheoryModel = TheoryModel
         self.HNLtype = TheoryModel.HNLtype
         self.h_parent = h_parent
+        self.conjugate = conjugate
 
         self.nu_parent = nu_parent
         self.nu_daughter = nu_daughter
@@ -297,8 +315,11 @@ class FermionDileptonDecay:
         self.Ca = TheoryModel.ceA
         self.Dv = TheoryModel.deV
         self.Da = TheoryModel.deA
-        self.Ds = TheoryModel.deS
-        self.Dp = TheoryModel.deP
+        # The gauge couplings are universal. The scalar couplings are those of the lepton in the final
+        # state: in the three-portal model they are proportional to its mass.
+        is_muon = abs(int(final_lepton1.pdgid)) == 13
+        self.Ds = getattr(TheoryModel, "dmuS", TheoryModel.deS) if is_muon else TheoryModel.deS
+        self.Dp = getattr(TheoryModel, "dmuP", TheoryModel.deP) if is_muon else TheoryModel.deP
 
         if nu_parent == pdg.neutrino4:
             self.m_parent = TheoryModel.m4
@@ -318,16 +339,46 @@ class FermionDileptonDecay:
         else:
             self.m_daughter = 0.0
 
-        # check if CC is allowed
-        # CC_mixing1 = LNC, CC_mixing2 = LNV channel.
-        if pdg.in_same_doublet(nu_daughter, final_lepton1):
-            self.CC_mixing1 = TheoryModel.Ulep[pdg.get_lepton_index(final_lepton1), pdg.get_HNL_index(nu_parent)]
-            self.CC_mixing2 = TheoryModel.Ulep[pdg.get_lepton_index(final_lepton2), pdg.get_HNL_index(nu_parent)]
+        # Couplings of each daughter state, for the three-body rate (decay_rates.diff_gamma_Ni_to_Nj_ell_ell).
+        #
+        # A light daughter is not observed, and the rate is the sum over the three light states, taken
+        # here in the flavor basis. Each entry holds the neutral couplings (c, d, s, t) of one state and
+        # the mixing products of the two W diagrams,
+        #
+        #   cc_lnc:  N -> l1^- W^+,  W^+ -> l2^+ nu      contributes to the daughter flavor of l2,
+        #   cc_lnv:  N -> l2^+ W^-,  W^- -> l1^- nubar   contributes to the daughter flavor of l1 (Majorana only),
+        #
+        # with l1 = final_lepton1 (negative) and l2 = final_lepton2 (positive). The sum over flavors is
+        # exact. The single couplings Cih, Dih, Sih, and Tih above are exact for the squared terms and
+        # for the two-body rates, and are not used in the three-body interference terms.
+        Ulep = getattr(TheoryModel, "Ulep", None)
+        i_parent = pdg.get_HNL_index(nu_parent)
+        f1, f2 = pdg.get_lepton_index(final_lepton1), pdg.get_lepton_index(final_lepton2)
+        self.daughter_states = []
+        if nu_daughter == pdg.nulight:
+            for alpha in const.inds_active:
+                self.daughter_states.append(
+                    dict(
+                        c=TheoryModel.c_aj[alpha, i_parent],
+                        d=TheoryModel.d_aj[alpha, i_parent],
+                        s=TheoryModel.s_aj[alpha, i_parent],
+                        t=TheoryModel.t_aj[alpha, i_parent],
+                        cc_lnc=Ulep[f1, i_parent] if (Ulep is not None and alpha == f2) else 0.0,
+                        cc_lnv=Ulep[f2, i_parent] if (Ulep is not None and alpha == f1) else 0.0,
+                    )
+                )
         else:
-            self.CC_mixing1 = 0
-            self.CC_mixing2 = 0
-        # Minus sign important for interference!
-        self.CC_mixing2 *= -1
+            i_daughter = pdg.get_HNL_index(nu_daughter)
+            self.daughter_states.append(
+                dict(
+                    c=self.Cih,
+                    d=self.Dih,
+                    s=self.Sih,
+                    t=self.Tih,
+                    cc_lnc=Ulep[f1, i_parent] * Ulep[f2, i_daughter] if Ulep is not None else 0.0,
+                    cc_lnv=Ulep[f2, i_parent] * Ulep[f1, i_daughter] if Ulep is not None else 0.0,
+                )
+            )
 
         if self.m_parent - self.m_daughter - self.mm - self.mp < 0:
             logger.error(f"Error! Final states are above the mass of parent particle: mass excess = {self.m_parent - self.m_daughter - self.mm - self.mp}.")
@@ -346,6 +397,11 @@ class FermionDileptonDecay:
 
         # does it have transition magnetic moment?
         self.TMM = TheoryModel.has_TMM
+
+    def vanishes(self):
+        """True if the decay rate is identically zero in this model: no diagram has a non-zero coupling."""
+        m2 = self.m_parent**2 / 3  # a generic point, away from every pole
+        return all(_all_zero(dr._decay_effective_couplings(self, state, m2, m2, m2)) for state in self.daughter_states)
 
     def SamplePS(
         self,
@@ -440,6 +496,9 @@ class FermionDileptonDecay:
 
     def differential_width(self, momenta):
         PN_LAB, Plepminus_LAB, Plepplus_LAB, Pnu_LAB = momenta
+        if self.conjugate:
+            # the expressions below are those of the CP-conjugate decay, with the leptons exchanged
+            Plepminus_LAB, Plepplus_LAB = Plepplus_LAB, Plepminus_LAB
         # Calculate kinematics of HNL
         CosThetaPNLab = Cfv.get_cosTheta(PN_LAB)
         PhiPNLab = np.arctan2(PN_LAB.T[2], PN_LAB.T[1])
@@ -462,7 +521,7 @@ class FermionDileptonDecay:
             PS = Cfv.get_cosTheta(Pnu_CM)
             return dr.diff_gamma_Ni_to_Nj_S(
                 cost=PS, vertex_ij=self.Sih, mi=self.m_parent, mj=self.m_daughter, mS=self.mhprime, HNLtype=self.HNLtype, h=self.h_parent
-            ) * dr.gamma_S_to_ell_ell(vertex=self.TheoryModel.deS, mS=self.mhprime, m_ell=self.mm)
+            ) * dr.gamma_S_to_ell_ell(vertex=self.Ds, mS=self.mhprime, m_ell=self.mm)
         elif self.vector_off_shell and self.scalar_off_shell:
             # Ni (k1) --> ell-(k2)  ell+(k3)  Nj(k4)
 
@@ -544,6 +603,10 @@ class FermionSinglePhotonDecay:
         else:
             self.Tih = self.TheoryModel.t_aj[pdg.get_HNL_index(nu_daughter), pdg.get_HNL_index(nu_parent)]
 
+    def vanishes(self):
+        """True if the decay rate is identically zero in this model: no transition magnetic moment."""
+        return bool(np.all(self.Tih == 0))
+
     def SamplePS(
         self,
         NINT=MC.NINT,
@@ -619,18 +682,16 @@ def find_calculable_diagrams(bsm_model):
     if bsm_model.has_vector_coupling:
         calculable_diagrams.append("KinMix_SQR")
         calculable_diagrams.append("KinMix_NC_inter")
-    if bsm_model.is_mass_mixed:
-        calculable_diagrams.append("MassMix_SQR")
-        calculable_diagrams.append("MassMix_NC_inter")
-        if bsm_model.has_vector_coupling:
-            calculable_diagrams.append("KinMix_MassMix_inter")
     if bsm_model.has_TMM:
         calculable_diagrams.append("TMM_SQR")
+        calculable_diagrams.append("TMM_NC_inter")
+        if bsm_model.has_vector_coupling:
+            calculable_diagrams.append("TMM_KinMix_inter")
     if bsm_model.has_scalar_coupling:
         calculable_diagrams.append("Scalar_SQR")
         calculable_diagrams.append("Scalar_NC_inter")
         if bsm_model.has_vector_coupling:
             calculable_diagrams.append("Scalar_KinMix_inter")
-        if bsm_model.is_mass_mixed:
-            calculable_diagrams.append("Scalar_MassMix_inter")
+        if bsm_model.has_TMM:
+            calculable_diagrams.append("Scalar_TMM_inter")
     return calculable_diagrams

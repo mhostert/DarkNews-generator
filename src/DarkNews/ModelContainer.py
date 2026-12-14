@@ -169,6 +169,8 @@ GENERIC_MODEL_ARGS = [
     "ddA",
     "deS",
     "deP",
+    "dmuS",
+    "dmuP",
     "duS",
     "duP",
     "ddS",
@@ -488,6 +490,7 @@ class ModelContainer:
         self.ups_cases = {}
         self.dec_cases = {}
         skipped = Counter()
+        vanishing = Counter()
 
         combinations = itertools.product(
             scope["FLAVORS"],
@@ -517,14 +520,23 @@ class ModelContainer:
                 helicity=helicity,
                 TheoryModel=self.bsm_model,
             )
+            if ups_key not in self.ups_cases and ups_case.vanishes():
+                vanishing[f"{flavor.name} --> {nu_upscattered.name} upscattering on {ups_case.target.name} ({regime}) has no non-zero coupling"] += 1
             self.ups_cases.setdefault(ups_key, ups_case)
 
             dec_key = (nu_upscattered, nu_outgoing, ups_case.h_upscattered, decay_product)
             if dec_key not in self.dec_cases:
                 self.dec_cases[dec_key] = self._make_decay_case(nu_upscattered, nu_outgoing, ups_case.h_upscattered, decay_product)
+                if self.dec_cases[dec_key].vanishes():
+                    vanishing[f"the decay {nu_upscattered.name} --> {nu_outgoing.name} {decay_product} has no non-zero coupling"] += 1
 
         for reason, count in skipped.items():
             logger.debug(f"Skipped {count} case(s): {reason}")
+        # The container keeps these processes, whose rates are identically zero, so that its keys do not
+        # depend on the couplings. The event generator (GenLauncher) skips them.
+        self.vanishing_cases = dict(vanishing)
+        for reason, count in vanishing.items():
+            logger.warning(f"{count} process(es) with a vanishing rate: {reason}.")
         if not self.ups_cases:
             # Not an error: nuclear_targets defaults to [], so an empty result is the
             # documented state of a freshly constructed ModelContainer.

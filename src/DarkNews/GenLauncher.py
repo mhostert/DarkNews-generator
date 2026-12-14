@@ -19,6 +19,9 @@ prettyprinter = logging.getLogger("prettyprinter.DarkNews")
 # clear message instead of surfacing later as a missing attribute inside processes.py.
 VALID_SCATTERING_REGIMES = ("coherent", "p-el", "n-el", "DIS")
 
+# mass of the charged lepton of each dilepton final state (looked up when needed, after DarkNews is imported)
+_DILEPTON_MASSES = {"e+e-": lambda: dn.const.m_e, "mu+mu-": lambda: dn.const.m_mu}
+
 GENERATOR_ARGS = [
     # scope
     "decay_product",
@@ -167,6 +170,8 @@ GENERIC_MODEL_ARGS = [
     "ddA",
     "deS",
     "deP",
+    "dmuS",
+    "dmuP",
     "duS",
     "duP",
     "ddS",
@@ -233,9 +238,11 @@ class GenLauncher:
         self.nopelastic = False
         self.include_nelastic = False
         self.nocoh = False
-        # Which scattering regimes to generate. "DIS" is opt-in: it is left out of the
-        # default because it needs a PDF set, which DarkNews does not bundle.
-        self.scattering_regimes = ["coherent", "p-el", "n-el"]
+        # Which scattering regimes to generate, among VALID_SCATTERING_REGIMES. This is the preferred
+        # way to choose them, and the list is used as given. If it is None, the regimes follow the
+        # older switches: coherent unless nocoh, p-el unless nopelastic, and n-el only with
+        # include_nelastic. "DIS" is opt-in because it needs a PDF set, which DarkNews does not bundle.
+        self.scattering_regimes = None
         # PDF set for the DIS regime: either a DarkNews.pdf.PDFSet or a set name to
         # hand to DarkNews.pdf.mkPDF. Required when "DIS" is requested, e.g.
         # GenLauncher(..., scattering_regimes=["DIS"], dis_pdf="CT18NNLO").
@@ -576,16 +583,26 @@ class GenLauncher:
             ValueError: if the configuration is empty, names an unknown scattering regime,
                 requests DIS without a PDF set, or yields no cases at all.
         """
+        # An explicit list of regimes is used as given: "n-el" in it needs no include_nelastic. nocoh
+        # and nopelastic still remove their regime. The regimes are generated in a fixed order, so
+        # that the events do not depend on the order of the list.
+        explicit_regimes = self.scattering_regimes is not None
+        if explicit_regimes:
+            requested = [self.scattering_regimes] if isinstance(self.scattering_regimes, str) else list(self.scattering_regimes)
+            regimes = [r for r in VALID_SCATTERING_REGIMES if r in requested] + [r for r in requested if r not in VALID_SCATTERING_REGIMES]
+        else:
+            regimes = ["coherent", "p-el", "n-el"]
+
         scope = {
             "NO_COH": self.nocoh,
             "NO_PELASTIC": self.nopelastic,
-            "INCLUDE_NELASTIC": self.include_nelastic,
+            "INCLUDE_NELASTIC": self.include_nelastic or explicit_regimes,
             "HELICITIES": self.helicities,
             "FLAVORS": self.projectiles,
             "UPSCATTERED_NUS": self.upscattered_nus,
             "OUTGOING_NUS": self.outgoing_nus,
             "DECAY_PRODUCTS": [self.decay_product],
-            "SCATTERING_REGIMES": list(self.scattering_regimes),
+            "SCATTERING_REGIMES": regimes,
         }
 
         unknown_keys = sorted(set(kwargs) - set(scope))
@@ -603,6 +620,7 @@ class GenLauncher:
         self._dis_pdf_resolved = None
         self.gen_cases = []
         skipped = Counter()
+        vanishing = Counter()
 
         combinations = itertools.product(
             scope["FLAVORS"],
@@ -623,6 +641,11 @@ class GenLauncher:
                 skipped[f"{regime} on {nuclear_target.name}: {reason}"] += 1
                 continue
 
+            # a decay that is kinematically closed cannot be built
+            if decay_product in _DILEPTON_MASSES and nu_upscattered.mass - nu_outgoing.mass <= 2 * _DILEPTON_MASSES[decay_product]():
+                vanishing[f"the decay {nu_upscattered.name} --> {nu_outgoing.name} {decay_product} is kinematically closed"] += 1
+                continue
+
             mc_case = dn.MC.MC_events(
                 self.experiment,
                 bsm_model=self.bsm_model,
@@ -638,11 +661,26 @@ class GenLauncher:
                 decay_product=decay_product,
                 helicity=helicity,
             )
+            reason = mc_case.vanishing_reason()
+            if reason is not None:
+                vanishing[reason] += 1
+                continue
             self.gen_cases.append(mc_case)
             logger.debug(f"Created an MC instance of {mc_case.underl_process_name}.")
 
         for reason, count in skipped.items():
             logger.debug(f"Skipped {count} case(s): {reason}")
+        # Channels that were requested but have no events. They are not sampled.
+        self.vanishing_cases = dict(vanishing)
+        for reason, count in vanishing.items():
+            logger.warning(f"Skipping {count} requested channel(s) with a vanishing event rate: {reason}.")
+
+        if not self.gen_cases and vanishing:
+            message = "Every requested channel has a vanishing event rate, so there is nothing to generate:\n" + "\n".join(
+                f"  - {reason} ({count} channel(s))" for reason, count in vanishing.items()
+            )
+            logger.error(message)
+            raise ValueError(message)
 
         if not self.gen_cases:
             # Previously this returned an empty list and failed further downstream with a
@@ -725,6 +763,14 @@ class GenLauncher:
 
         # Merge the simulation dataframes from each MC case
         self.df = dn.MC.get_merged_MC_output([mc.get_MC_events() for mc in self.gen_cases])
+
+        # A channel that passed the checks on its couplings can still integrate to zero (e.g., a flux
+        # that vanishes where the cross section does not). Without events there is nothing to return.
+        rates = np.nan_to_num(self.df["w_event_rate"].to_numpy(dtype=float))
+        if not np.any(rates > 0):
+            message = "The event rate of every generated channel is zero. No events were generated."
+            logger.error(message)
+            raise RuntimeError(message)
 
         # scramble events for minimum bias
         self._drop_zero_weight_samples()

@@ -27,6 +27,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: OS Independent",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering",
@@ -100,13 +101,17 @@ where = ["src"]
 ]
 "DarkNews" = ["py.typed"]
 
+[tool.setuptools.exclude-package-data]
+# The C sources that Cython generates are needed in the sdist only, not in the wheels.
+"*" = ["*.c"]
+
 [tool.pytest.ini_options]
 addopts = "--cov=DarkNews"
 testpaths = ["tests"]
 
 [tool.cibuildwheel]
 # Which interpreters to build for (see the CI matrix for the OS/arch dimension).
-build = "cp311-* cp312-* cp313-*"
+build = "cp311-* cp312-* cp313-* cp314-*"
 skip = ["*-musllinux_i686", "*_i686"]
 build-frontend = "build"
 # Smoke-test each built wheel on every platform: install it, load the compiled
@@ -129,7 +134,7 @@ target-version = "py311"
 src = ["src"]
 # Bundled data-release scripts and notebooks are not part of the library and
 # follow their own conventions (e.g. `from ROOT import *`); don't lint them.
-extend-exclude = ["src/DarkNews/include/**", "examples/**"]
+extend-exclude = ["src/DarkNews/include/**", "examples/**", "tests/legacy/**", "src/DarkNews/kernels/decay_kernel.py", "src/DarkNews/kernels/upscattering_helicity_amplitudes.py", "mathematica/**"]
 
 [tool.ruff.lint]
 # Conservative starting set: pyflakes (F), pycodestyle errors/warnings (E/W),

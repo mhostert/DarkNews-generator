@@ -29,6 +29,10 @@ __pycache__/
 # Cython-generated C sources (regenerated at build time from the .pyx)
 src/DarkNews/Cfourvec.c
 
+# Cython kernels: the .pyx are written by src/DarkNews/kernels/cython_source.py at build time
+src/DarkNews/kernels/_*_c.pyx
+src/DarkNews/kernels/_*_c.c
+
 # Distribution / packaging
 .Python
 build/

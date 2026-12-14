@@ -75,9 +75,12 @@ class UpscatteringXsec(vg.BatchIntegrand):
             # the elastic Q2 sampler below does not describe DIS.
             Enu_arr = np.full(np.shape(x[:, 0]), Enu, dtype=float)
             xbj, ybj, dis_jac = _sample_dis_xy(Enu_arr, x[:, 0], x[:, 1], ups_case, M, ups_case.m_ups)
-            diff_xsec = dis_diff_xsec_total(Enu_arr, xbj, ybj, ups_case)
+            diff_xsec = dis_diff_xsec_total(Enu_arr, xbj, ybj, ups_case, diagram=self.diagram)
             diff_xsec = np.nan_to_num(diff_xsec, nan=0.0, posinf=0.0, neginf=0.0)
-            diff_xsec = np.clip(diff_xsec, 0.0, None) * dis_jac
+            if self.diagram == "total":
+                # round-off can drive a vanishing total slightly negative; interference terms keep their sign
+                diff_xsec = np.clip(diff_xsec, 0.0, None)
+            diff_xsec = diff_xsec * dis_jac
 
             self.int_dic = OrderedDict()
             self.int_dic["diff_xsec"] = diff_xsec / self.norm["diff_xsec"]
@@ -217,7 +220,7 @@ class HNLDecay(vg.BatchIntegrand):
                 ##############################################
                 # mediator decay M --> ell+ ell-
                 self.int_dic["diff_decay_rate_1"] = dr.gamma_S_to_ell_ell(
-                    vertex=self.decay_case.TheoryModel.deS, mS=self.decay_case.mhprime, m_ell=self.decay_case.mm
+                    vertex=self.decay_case.Ds, mS=self.decay_case.mhprime, m_ell=self.decay_case.mm
                 ) * np.full_like(self.int_dic["diff_decay_rate_0"], 1.0)
 
             elif self.decay_case.vector_off_shell and self.decay_case.scalar_off_shell:
@@ -332,34 +335,18 @@ def _sample_dis_xy(Enu, ux, uy, ups_case, M, mHNL, q2min=phase_space.Q2_DIS_MIN)
     return xbj, ybj, jacobian
 
 
-def dis_diff_xsec_total(Enu, xbj, ybj, ups_case):
-    """Sum the DIS channels this model actually switches on.
+def dis_diff_xsec_total(Enu, xbj, ybj, ups_case, diagram="total"):
+    """Deep-inelastic d^2sigma/dx dy of this model, for the helicity of ``ups_case``.
 
-    The dipole (photon-mediated), neutral-current (Z-mediated) and dark-photon
-    (Z'-mediated) DIS cross sections are separate functions rather than diagrams of one
-    amplitude, so they are added here, each only when its coupling is non-zero. Every
-    term is for the helicity of ``ups_case``, so summing the "conserving" and "flipping"
-    cases gives the full rate exactly once. The channels are added incoherently: the
-    Z-Z' interference present in the elastic regimes is not included in DIS.
+    All mediators the model switches on (Z, Z', h', and the dipole) are summed at the amplitude
+    level on each quark, so that their interference is included. Summing the "conserving" and
+    "flipping" cases gives the full rate exactly once. ``diagram`` selects a single term, as in
+    amplitudes.upscattering_dxsec_dQ2.
     """
-    total = np.zeros(np.shape(xbj))
-    # vegas throws points across the whole hypercube, including corners that are
-    # kinematically closed; the amplitudes legitimately produce nan/inf there and the
-    # caller masks them off, so don't emit warnings for it.
+    # vegas throws points across the whole hypercube, including corners that are kinematically
+    # closed. The amplitudes produce nan/inf there and the caller masks them off.
     with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-        if ups_case.Tij != 0:
-            # dipole portal: photon exchange, EM (charge-weighted) structure function.
-            # Helicity-resolved on purpose: amps.dis_diff_xsec_dxdy is summed over the
-            # HNL helicity, and with one MC case per helicity it would be counted twice.
-            total = total + amps.dis_diff_xsec_dxdy_TMM(Enu, xbj, ybj, ups_case)
-        if ups_case.Cij != 0:
-            # SM neutral current: Z exchange, weak (g_V, g_A) structure
-            total = total + amps.dis_diff_xsec_dxdy_NC(Enu, xbj, ybj, ups_case)
-        if ups_case.Vij != 0:
-            # dark photon: Z' exchange coupling to the EM current -- a different
-            # parton vertex and different form factors from the NC case above
-            total = total + amps.dis_diff_xsec_dxdy_KinMix(Enu, xbj, ybj, ups_case)
-    return total
+        return amps.dis_diff_xsec_dxdy_terms(Enu, xbj, ybj, ups_case, diagrams=[diagram])["total"]
 
 
 class UpscatteringHNLDecay(vg.BatchIntegrand):
@@ -513,7 +500,7 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
                 ##############################################
                 # mediator decay M --> ell+ ell-
                 self.int_dic["diff_decay_rate_1"] = dr.gamma_S_to_ell_ell(
-                    vertex=decay_case.TheoryModel.deS, mS=decay_case.mhprime, m_ell=decay_case.mm
+                    vertex=decay_case.Ds, mS=decay_case.mhprime, m_ell=decay_case.mm
                 ) * np.full_like(self.int_dic["diff_decay_rate_0"], 1.0)
 
             elif decay_case.vector_off_shell and decay_case.scalar_off_shell:
@@ -603,6 +590,14 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
 
         # return all differential quantities of interest
         return self.int_dic
+
+
+def _exchange_leptons_if_conjugate(four_momenta, decay_case):
+    """For the HNL made by an antineutrino the decay is generated as its CP conjugate, in which l^-
+    and l^+ trade places (processes.FermionDileptonDecay)."""
+    if getattr(decay_case, "conjugate", False) and "P_decay_ell_minus" in four_momenta:
+        four_momenta["P_decay_ell_minus"], four_momenta["P_decay_ell_plus"] = four_momenta["P_decay_ell_plus"], four_momenta["P_decay_ell_minus"]
+    return four_momenta
 
 
 def get_momenta_from_vegas_samples(vsamples, MC_case):
@@ -768,7 +763,7 @@ def get_momenta_from_vegas_samples(vsamples, MC_case):
         four_momenta["P_decay_N_daughter"] = P2LAB_decay
         four_momenta["P_decay_photon"] = P3LAB_decay
 
-    return four_momenta
+    return _exchange_leptons_if_conjugate(four_momenta, MC_case.decay_case)
 
 
 def get_decay_momenta_from_vegas_samples(vsamples, decay_case, PN_LAB):
@@ -902,4 +897,4 @@ def get_decay_momenta_from_vegas_samples(vsamples, decay_case, PN_LAB):
         four_momenta["P_decay_N_daughter"] = P2LAB_decay
         four_momenta["P_decay_photon"] = P3LAB_decay
 
-    return four_momenta
+    return _exchange_leptons_if_conjugate(four_momenta, decay_case)

@@ -1,7 +1,7 @@
 """Smoke test for a built wheel. Run by cibuildwheel after each wheel is installed.
 
 It checks that the installed package works end to end: the compiled Cfourvec extension
-loads, a cross section and a decay width evaluate, and a small event sample is generated.
+and the compiled kernels load, a cross section and a decay width evaluate, and a small event sample is generated.
 It takes a few seconds. The full suite runs in tests.yml on every push.
 
     python tests/smoke_wheel.py
@@ -23,6 +23,11 @@ def main():
     assert ext.endswith((".so", ".pyd")), f"Cfourvec is not a compiled extension: {ext}"
     vec = Cfourvec.build_fourvec(np.array([2.0]), np.array([1.0]), np.array([0.5]), np.array([0.3]))
     assert vec.shape == (1, 4) and np.all(np.isfinite(vec))
+
+    # the compiled matrix-element kernels: optional at build time, but every wheel must carry them
+    from DarkNews import kernels
+
+    assert kernels.HAVE_COMPILED and kernels.backend() == "compiled", "the compiled kernels are missing from this wheel"
 
     # one cross section
     model = dn.model.ThreePortalModel(m4=0.2, epsilon=1e-3, Umu4=1e-3, mzprime=1.25)

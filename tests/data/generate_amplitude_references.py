@@ -27,12 +27,10 @@ CASES = {
     "scalar_heavy": dict(name="scalar_h", m4=0.200, s_mu4=1e-3, Umu4=0.0, theta=1e-3, mhprime=1.25, epsilon=0.0, gD=0.0),
     "scalar_light": dict(name="scalar_l", m4=0.200, s_mu4=1e-3, Umu4=0.0, theta=1e-3, mhprime=0.03, epsilon=0.0, gD=0.0),
     "generic": dict(name="generic", m4=0.200, d_mu4=1e-3, c_mu4=1e-3, s_mu4=1e-3, mzprime=1.25, mhprime=1.25),
-    # Z-Z' MASS mixing: the only way to reach MassMix_SQR / MassMix_NC_inter /
-    # KinMix_MassMix_inter, which epsilonZ = 0 leaves identically zero.
+    # Z-Z' MASS mixing: gives the Z' an axial coupling to quarks, which kinetic mixing alone does not.
     "mass_mixed": dict(name="mass_mixed", m4=0.200, epsilon=1e-3, epsilonZ=1e-3, Umu4=1e-3, mzprime=1.25),
-    # every portal on at once -- the scalar interference terms (Scalar_NC_inter,
-    # Scalar_KinMix_inter, Scalar_MassMix_inter) need a scalar coupling AND a
-    # vector/NC partner simultaneously, which the scalar-only cases above switch off.
+    # every portal on at once -- the interference terms need two portals simultaneously,
+    # which the single-portal cases above switch off.
     "full_portal": dict(
         name="full_portal",
         m4=0.200,

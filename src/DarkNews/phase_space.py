@@ -2,7 +2,6 @@ import logging
 
 import numpy as np
 
-# import numpy.ma as ma
 from DarkNews import Cfourvec as Cfv
 from DarkNews.const import rng_interval
 
@@ -14,97 +13,38 @@ logger = logging.getLogger("logger." + __name__)
 
 
 # 2 --> 2 scattering
+def kallen_sqrt_2to2(s, mHNL, M):
+    """sqrt(lambda(s, M^2, mHNL^2)) = 2 sqrt(s) |p_N| in the CM frame of nu(k1) + target(M) -> N(mHNL) + target(M)."""
+    return np.sqrt((s - (M + mHNL) ** 2) * (s - (M - mHNL) ** 2))
+
+
+def upscattering_Q2min_of_s(s, mHNL, M):
+    """Smallest Q2 = -t of upscattering at CM energy squared s, for arrays or numbers.
+
+    Q2min = 2 E_nu (E_N - |p_N|) - mHNL^2 in the CM frame, a difference that cancels to
+    order mHNL^4 M^2 / s^2. We evaluate it as a product instead,
+
+        Q2min = 4 M^2 mHNL^4 / ((s - M^2 - mHNL^2 + rl) (s + mHNL^2 - M^2 + rl)),  rl = kallen_sqrt_2to2,
+
+    which is exact and keeps full precision at any energy and for any mHNL.
+    """
+    rl = kallen_sqrt_2to2(s, mHNL, M)
+    return 4 * M**2 * mHNL**4 / ((s - M**2 - mHNL**2 + rl) * (s + mHNL**2 - M**2 + rl))
+
+
+def upscattering_Q2min(Enu, mHNL, M):
+    """Smallest Q2 of upscattering on a target of mass M at rest, for a neutrino of energy Enu."""
+    return upscattering_Q2min_of_s(2 * Enu * M + M**2, mHNL, M)
+
+
+def upscattering_Q2max_of_s(s, mHNL, M):
+    """Largest Q2 = -t of upscattering at CM energy squared s: Q2max = Q2min + 4 E_nu |p_N| in the CM frame."""
+    return upscattering_Q2min_of_s(s, mHNL, M) + (s - M**2) * kallen_sqrt_2to2(s, mHNL, M) / s
+
+
 def upscattering_Q2max(Enu, mHNL, M):
-    s = 2 * Enu * M + M**2
-    return (
-        1
-        / 2
-        * (s) ** (-1)
-        * (
-            (M) ** (4)
-            + (
-                -1 * (mHNL) ** (2) * s
-                + (
-                    (s) ** (2)
-                    + (
-                        -1 * (M) ** (2) * ((mHNL) ** (2) + 2 * s)
-                        + (-1 * (M) ** (2) + s) * ((M) ** (4) + (((mHNL) ** (2) + -1 * s) ** (2) + -2 * (M) ** (2) * ((mHNL) ** (2) + s))) ** (1 / 2)
-                    )
-                )
-            )
-        )
-    )
-
-
-# def upscattering_Q2min(Enu, mHNL, M):
-#     s = 2 * Enu * M + M**2
-#     r = mHNL / np.sqrt(s)
-#     m = M / np.sqrt(s)
-
-#     # large cancellations at play -- expanding for small r
-#     q2min = ma.masked_array(
-#         data=1
-#         / 2
-#         * (
-#             1
-#             + (
-#                 (m) ** (4)
-#                 + (
-#                     -1 * (r) ** (2)
-#                     + (
-#                         -1 * ((((-1 + (m) ** (2))) ** (2) + (-2 * (1 + (m) ** (2)) * (r) ** (2) + (r) ** (4)))) ** (1 / 2)
-#                         + (m) ** (2) * (-2 + (-1 * (r) ** (2) + ((((-1 + (m) ** (2))) ** (2) + (-2 * (1 + (m) ** (2)) * (r) ** (2) + (r) ** (4)))) ** (1 / 2)))
-#                     )
-#                 )
-#             )
-#         )
-#         * s,
-#         mask=(r < 1e-3),
-#         fill_value=(m) ** (2) * ((-1 + (m) ** (2))) ** (-2) * (r) ** (4) * s,
-#     )
-#     return q2min.filled()
-
-
-# q2min = np.piecewise(r, [r>=1e-3, r<1e-3], \
-# 						[lambda r: 1/2 * ( 1 + ( ( m )**( 4 ) + ( -1 * ( r )**( 2 ) + ( -1 * ( ( ( ( -1 + ( m )**( 2 ) ) )**( 2 ) + ( -2 * ( 1 + ( m )**( 2 ) ) * ( r )**( 2 ) + ( r )**( 4 ) ) ) )**( 1/2 ) + ( m )**( 2 ) * ( -2 + ( -1 * ( r )**( 2 ) + ( ( ( ( -1 + ( m )**( 2 ) ) )**( 2 ) + ( -2 * ( 1 + ( m )**( 2 ) ) * ( r )**( 2 ) + ( r )**( 4 ) ) ) )**( 1/2 ) ) ) ) ) ) ) * s,\
-# 						 lambda r: ( m )**( 2 ) * ( ( -1 + ( m )**( 2 ) ) )**( -2 ) * ( r )**( 4 ) * s])
-# return q2min
-
-
-def upscattering_Q2min_s(Enu, mHNL, M):
-    s = 2 * Enu * M + M**2
-    r = mHNL / np.sqrt(s)
-    m = M / np.sqrt(s)
-
-    # For small r values, expand using series
-    if r < 1e-3:
-        return (m) ** (2) * (-1 + (m) ** (2)) ** (-2) * (r) ** (4) * s
-
-    # Otherwise, compute the full expression
-    q2min = (
-        1
-        / 2
-        * (
-            1
-            + (
-                (m) ** (4)
-                + (
-                    -1 * (r) ** (2)
-                    + (
-                        -1 * ((-1 + (m) ** (2)) ** (2) + (-2 * (1 + (m) ** (2)) * (r) ** (2) + (r) ** (4))) ** (1 / 2)
-                        + (m) ** (2) * (-2 + (-1 * (r) ** (2) + ((-1 + (m) ** (2)) ** (2) + (-2 * (1 + (m) ** (2)) * (r) ** (2) + (r) ** (4))) ** (1 / 2)))
-                    )
-                )
-            )
-        )
-        * s
-    )
-
-    return q2min
-
-
-# Vectorize the function to handle arrays
-upscattering_Q2min = np.vectorize(upscattering_Q2min_s)
+    """Largest Q2 of upscattering on a target of mass M at rest, for a neutrino of energy Enu."""
+    return upscattering_Q2max_of_s(2 * Enu * M + M**2, mHNL, M)
 
 
 # ######################
@@ -112,7 +52,7 @@ upscattering_Q2min = np.vectorize(upscattering_Q2min_s)
 #
 # Conventions and limits follow the appendix of Huang, Jana, Lindner, Rodejohann,
 # "Probing Heavy Sterile Neutrinos at Ultrahigh Energy Neutrino Telescopes via the
-# Dipole Portal" (arXiv:2204.xxxx). For nu -> N conversion off a parton carrying
+# Dipole Portal" (arXiv:2204.10347). For nu -> N conversion off a parton carrying
 # momentum fraction x of a nucleon of mass M:
 #
 #   shat = 2 M Enu x + M^2 x^2          (parton-level Mandelstam s)
@@ -131,39 +71,26 @@ def dis_shat(Enu, x, M):
     return 2 * M * Enu * x + (M * x) ** 2
 
 
-def dis_Q2(Enu, x, y, M):
-    """Momentum transfer Q2 = 2 M Enu x y in the DIS regime."""
-    return 2 * M * Enu * x * y
+def dis_xmin(Enu, mHNL, M):
+    """Lower limit on the Bjorken x for nu -> N conversion, x_min = (Enu - sqrt(Enu^2 - mHNL^2)) / M.
 
-
-def dis_xmin(Enu, mHNL, M, exact=True):
-    """Lower limit on the Bjorken x for nu -> N conversion.
-
-    Exact:        x_min = (Enu - sqrt(Enu^2 - mHNL^2)) / M
-    Approximate:  x_min = mHNL^2 / (2 M Enu)   (valid for mHNL^2 << 2 M Enu << Enu^2)
+    For mHNL^2 << 2 M Enu << Enu^2 this is mHNL^2 / (2 M Enu).
     """
-    if exact:
-        # guard the sqrt: below threshold there is no allowed phase space
-        disc = Enu**2 - mHNL**2
-        return (Enu - np.sqrt(np.where(disc > 0, disc, 0.0))) / M
-    return mHNL**2 / (2 * M * Enu)
+    # guard the sqrt: below threshold there is no allowed phase space
+    disc = Enu**2 - mHNL**2
+    return (Enu - np.sqrt(np.where(disc > 0, disc, 0.0))) / M
 
 
-def dis_ylimits(Enu, x, mHNL, M, exact=True):
+def dis_ylimits(Enu, x, mHNL, M):
     """Return (y_min, y_max) for a given Bjorken x.
 
-    Exact limits (paper appendix), with lam = kallen(shat, mHNL, M x):
+    With lam = kallen(shat, mHNL, M x), the limits are (paper appendix)
 
         y_pm = [ (shat - M^2 x^2)(shat -/+ sqrt(lam) - M^2 x^2)
                  - mHNL^2 (M^2 x^2 + shat) ] / [ 2 shat (shat - M^2 x^2) ]
 
-    Approximate limits (paper appendix):
-
-        y_min = mHNL^4 / (8 M Enu^3 x),   y_max = 1
+    For mHNL << Enu they reduce to y_min = mHNL^4 / (8 M Enu^3 x) and y_max = 1.
     """
-    if not exact:
-        return mHNL**4 / (8 * M * Enu**3 * x), np.ones_like(x)
-
     shat = dis_shat(Enu, x, M)
     Mx2 = (M * x) ** 2
     # Kallen function lambda(shat, mHNL^2, (M x)^2); guard against tiny negatives
@@ -212,8 +139,10 @@ def dis_scatter(Enu, x, y, mHNL, M, rng=np.random.random):
     y = np.asarray(y, dtype=float)
 
     Q2 = 2 * M * Enu * x * y
-    E_N = Enu * (1.0 - y)
-    p_N = np.sqrt(np.clip(E_N**2 - mHNL**2, 0.0, None))
+    # Points outside the physical region carry zero weight. We put their HNL at rest, so that no
+    # downstream square root sees E_N < mHNL.
+    E_N = np.maximum(Enu * (1.0 - y), mHNL)
+    p_N = np.sqrt(E_N**2 - mHNL**2)
 
     # cos(theta) of the HNL relative to the beam, from t = -Q2
     with np.errstate(divide="ignore", invalid="ignore"):
