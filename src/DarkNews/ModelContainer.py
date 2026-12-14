@@ -169,6 +169,8 @@ GENERIC_MODEL_ARGS = [
     "ddA",
     "deS",
     "deP",
+    "dmuS",
+    "dmuP",
     "duS",
     "duP",
     "ddS",

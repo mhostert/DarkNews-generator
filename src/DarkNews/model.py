@@ -220,8 +220,8 @@ class GenericHNLModel(HNLModel):
         self.d_66 = 0.0
 
         # Z couplings of the charged fermions, fbar gamma^mu (cV - cA gamma5) f: Standard Model values
-        # by default, (g / 2 c_W) (T3 - 2 Q s_W^2) and (g / 2 c_W) T3.
-        _weak_vertex = const.gweak / const.cw / 2.0
+        # by default, (g / 2 c_W) (T3 - 2 Q s_W^2) and (g / 2 c_W) T3, in the scheme of const.py.
+        _weak_vertex = const.gZ / 2.0
         self.ceV = _weak_vertex * (-0.5 + 2 * const.s2w)
         self.ceA = _weak_vertex * (-0.5)
         self.cuV = _weak_vertex * (0.5 - 4 * const.s2w / 3.0)
@@ -238,6 +238,9 @@ class GenericHNLModel(HNLModel):
 
         self.deS = 0.0
         self.deP = 0.0
+        # scalar couplings of the muon: those of the electron unless given
+        self.dmuS = None
+        self.dmuP = None
         self.duS = 0.0
         self.duP = 0.0
         self.ddS = 0.0
@@ -273,9 +276,9 @@ class GenericHNLModel(HNLModel):
         # SM Z boson couplings
         self.c_aj = np.array(
             [
-                [const.gweak / 2 / const.cw, 0, 0, self.c_e4, self.c_e5, self.c_e6],
-                [0, const.gweak / 2 / const.cw, 0, self.c_mu4, self.c_mu5, self.c_mu6],
-                [0, 0, const.gweak / 2 / const.cw, self.c_tau4, self.c_tau5, self.c_tau6],
+                [const.gZ / 2, 0, 0, self.c_e4, self.c_e5, self.c_e6],
+                [0, const.gZ / 2, 0, self.c_mu4, self.c_mu5, self.c_mu6],
+                [0, 0, const.gZ / 2, self.c_tau4, self.c_tau5, self.c_tau6],
                 [0, 0, 0, self.c_44, self.c_45, self.c_46],
                 [0, 0, 0, self.c_45, self.c_55, self.c_56],
                 [0, 0, 0, self.c_46, self.c_56, self.c_66],
@@ -319,6 +322,11 @@ class GenericHNLModel(HNLModel):
             self.dneutronV = 2 * self.ddV + self.duV
         if self.dneutronA is None:
             self.dneutronA = 2 * self.ddA + self.duA
+
+        if self.dmuS is None:
+            self.dmuS = self.deS
+        if self.dmuP is None:
+            self.dmuP = self.deP
 
         if self.dprotonS is None:
             self.dprotonS = 2 * self.duS + self.ddS
@@ -380,17 +388,26 @@ class ThreePortalModel(HNLModel):
 
         prettyprinter.info(f"Model:{self._spectrum}")
 
-        # Assign the correct value of kinetic mixing and gD given user input
+        # Kinetic mixing. epsilon is the mixing with the photon at low energy: a light Z' couples to
+        # the electromagnetic current as -epsilon * eQED * Q_f, with eQED = sqrt(4 pi alpha(0)). The
+        # algebra below is that of the hypercharge mixing -(sin(chi)/2) B.X at tree level, where the
+        # same coupling reads -chi * cw * e_tree * Q_f with e_tree = g sw. We therefore take
+        #
+        #     chi = (epsilon / cw) * (eQED / e_tree) ,
+        #
+        # which keeps the tree-level cancellations exact (no coupling of a light Z' to neutrons or to
+        # neutrinos) and gives the physical charge to the photon-like coupling.
+        _chi_per_epsilon = const.eQED / const.e_tree / const.cw
         if self.chi is not None:
-            self.epsilon = self.epsilon * const.cw
+            self.epsilon = self.chi / _chi_per_epsilon
         elif self.epsilon2 is not None:
             self.epsilon = np.sqrt(self.epsilon2)
-            self.chi = self.epsilon / const.cw
+            self.chi = self.epsilon * _chi_per_epsilon
         elif self.alpha_epsilon2 is not None:
             self.epsilon = np.sqrt(self.alpha_epsilon2 / const.alphaQED)
-            self.chi = self.epsilon / const.cw
+            self.chi = self.epsilon * _chi_per_epsilon
         elif self.epsilon is not None:
-            self.chi = self.epsilon / const.cw
+            self.chi = self.epsilon * _chi_per_epsilon
 
         # dark coupling
         if self.alphaD is not None:
@@ -453,8 +470,11 @@ class ThreePortalModel(HNLModel):
             )
 
         # some abbreviations
-        self._weak_vertex = const.gweak / const.cw / 2.0
-        self._gschi = self.gD * self.sbeta
+        self._weak_vertex = const.gZ / 2.0  # g / 2 cw, normalized to Gf with rho = 1
+        # Coupling of the dark current g_D X_mu nubar_D gamma^mu P_L nu_D to the mass eigenstates. The
+        # canonical field is X cos(chi), and it contains sin(beta) Z + cos(beta) Z'.
+        self._gschi = self.gD * self.sbeta / math.cos(self.chi)
+        self._gD_zprime = self.gD * self.cbeta / math.cos(self.chi)
 
         # dark couplings acquired by Z boson
         self._g_weak_correction = self.cbeta + self.tanchi * const.sw * self.sbeta
@@ -463,8 +483,6 @@ class ThreePortalModel(HNLModel):
         # Charged leptons
         self.ceV = self._weak_vertex * (self.cbeta * (2 * const.s2w - 0.5) + 3.0 / 2.0 * self.sbeta * const.sw * self.tanchi)
         self.ceA = self._weak_vertex * (-(self.cbeta + self.sbeta * const.sw * self.tanchi) / 2.0)
-        # self.ceV = self._weak_vertex * (const.gweak / (2 * const.cw) * (2 * const.s2w - 0.5))
-        # self.ceA = self._weak_vertex * (const.gweak / (2 * const.cw) * (-1.0 / 2.0))
 
         # quarks
         self.cuV = self._weak_vertex * (self.cbeta * (0.5 - 4 * const.s2w / 3.0) - 5.0 / 6.0 * self.sbeta * const.sw * self.tanchi)
@@ -480,7 +498,7 @@ class ThreePortalModel(HNLModel):
         #     gV = (g/2cw) * [ (cbeta*sw*tanchi - sbeta)*T3 - 2*Q*(cbeta*sw*tanchi - sbeta*sw^2) ]
         #     gA = (g/2cw) * (cbeta*sw*tanchi - sbeta)*T3
         #
-        # A light, kinetically-mixed Z' then couples to -e*epsilon*Q: +e*epsilon for the
+        # A light, kinetically-mixed Z' then couples to -eQED*epsilon*Q: +e*epsilon for the
         # electron, -e*epsilon for the proton, and 0 for the neutron.
         self.deV = self._weak_vertex * (3.0 / 2.0 * self.cbeta * const.sw * self.tanchi - self.sbeta * (-0.5 + 2 * const.s2w))
         self.deA = self._weak_vertex * ((self.sbeta - self.cbeta * const.sw * self.tanchi) / 2.0)
@@ -591,7 +609,7 @@ class ThreePortalModel(HNLModel):
 
         # Z' vertices d_ij (n x n) where ij are mass eigenstate indices
         # d^{ij} ~ (g/2c_W) (U_{\alpha i}^* U_{\alpha j} ( s_W \chi  - \beta)) + U_{Di}^* U_{Dj} g_X Q_X
-        self.d_ij = self._weak_vertex * self.C_weak * self._g_dark_correction + self.D_dark * self.gD
+        self.d_ij = self._weak_vertex * self.C_weak * self._g_dark_correction + self.D_dark * self._gD_zprime
 
         # Leptonic mixing matrix with all zeros except the active and dark sub-blocks
         Ulep_active_only = np.kron(np.diag([1, 0]), self.Ulep[:3, :3])
@@ -623,7 +641,7 @@ class ThreePortalModel(HNLModel):
         self.c_aj = self._weak_vertex * self._g_weak_correction * active_part + self._gschi * dark_part
         self.c_aj[3:, 3:] = self.c_ij[3:, 3:]
 
-        self.d_aj = self._weak_vertex * self._g_dark_correction * active_part + self.gD * dark_part
+        self.d_aj = self._weak_vertex * self._g_dark_correction * active_part + self._gD_zprime * dark_part
         # now we make the HH subblock couple like genuine mass states
         self.d_aj[3:, 3:] = self.d_ij[3:, 3:]
 
@@ -646,16 +664,21 @@ class ThreePortalModel(HNLModel):
 
         self.fN_higgs = 2 / 9 + 7 / 9 * (self.fu + self.fd + self.fs)
         self.c_nucleon_higgs = self.fN_higgs * const.m_avg / const.vev_EW
-        self.cnucleonS = self.sintheta * self.c_nucleon_higgs
+
+        # Higgs portal. The SM Higgs couples as -(m_f / v) h0 fbar f, with v = 246 GeV, and the
+        # mass eigenstates are h0 = cos(theta) h + sin(theta) h'. The h' therefore couples to every
+        # fermion as -sin(theta) m_f / v, and to the nucleon as -sin(theta) f_N m_N / v.
+        self.cnucleonS = -self.sintheta * self.c_nucleon_higgs
 
         # isospin
         self.dprotonS = self.cnucleonS
         self.dneutronS = self.cnucleonS
-        self.ceS = self.costheta * const.m_e / const.vev_EW / np.sqrt(2)
-        self.deS = self.sintheta * const.m_e / const.vev_EW / np.sqrt(2)
+        self.deS = -self.sintheta * const.m_e / const.vev_EW
+        self.dmuS = -self.sintheta * const.m_mu / const.vev_EW
 
         # no pseudo-scalar coupling
         self.deP = 0.0
+        self.dmuP = 0.0
 
         self._update_spectrum()
 

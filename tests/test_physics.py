@@ -68,16 +68,27 @@ XSEC_TOL = 1e-4
 # less than 0.5%. The dirt and muon benchmarks (m4 = 0.5 GeV) moved by up to 14% here only because
 # at neval = 100 a slightly different integrand makes vegas draw different samples: at neval = 5000,
 # nint = 10 the miniboone_fhc_dirt rate is 539.7 with the two terms and 537.2 without.
+#
+# Minted again on 2026-12-13 for the low-energy electroweak input scheme (const.py): alpha(0) in
+# e * epsilon, G_F with rho = 1 for the Z, and sin^2(theta_W) = 0.23863. Every term of dsigma/dQ2
+# follows its expected scaling to 1e-5: (eQED / e_1.0)^2 = 0.9628 for Z' exchange, 1.1395 for Z
+# exchange on C12 (weak charge), 1.0474 for their interference, and 1 for the dipole and the scalar.
+# Integrated over Q2 at 1 GeV, the total cross section changes by 0.9628 for mzprime = 30 MeV, by
+# 0.956 (coherent) and 0.959 (proton) for mzprime = 1.25 GeV, and for Z exchange alone by 1.1395
+# (coherent), 0.963 (proton), and 0.980 (neutron). At neval = 3000, nint = 10, the event rates of
+# these benchmarks change by 0.962 (light Z'), 0.950 (heavy Z'), 1.000 (dipole), 0.977 (SM-like),
+# 0.964 and 0.955 (muon final states), and 0.949 to 0.973 (dirt). The seeded values below, at
+# neval = 100, scatter around those ratios by a few percent for the reason given above.
 def test_MB_benchmarks(gen_simplest_benchmarks):
     df_light, df_heavy, df_TMM = gen_simplest_benchmarks
 
     with assert_all() as assertions:
         # check seeded generation
-        expect = 13221.165780843694
+        expect = 12727.048443186519
         assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 7.659264196235187
+        expect = 7.389193270009704
         assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy dark photon has changed!", tol=RATE_TOL))
 
         # check seeded generation
@@ -86,12 +97,7 @@ def test_MB_benchmarks(gen_simplest_benchmarks):
 
 
 def test_MB_SM(SM_gen):
-    # Re-minted. The previous value, 0.03666960244288936, was 4% off and nobody could have
-    # known: this test discarded soft_compare's verdict, so it passed whatever it got. The
-    # stale number was already wrong on main (0.03816789114 there, both before and after
-    # the packaging work); the 1.5e-9 difference from that is the catastrophic-cancellation
-    # fix in the amplitudes. Which earlier change moved it by 4% was not traced.
-    expect = 0.35423161563540245
+    expect = 0.35783638126568623
     # soft_compare RETURNS its verdict; without the assert this test could never fail.
     outcome = soft_compare(SM_gen.w_event_rate.sum(), expect, "seeded SM generation has changed!", tol=RATE_TOL)
     assert outcome == "Passed", outcome
@@ -102,11 +108,11 @@ def test_MB_other_final_states(gen_other_final_states):
 
     with assert_all() as assertions:
         # check seeded generation
-        expect = 191.98330786115378
+        expect = 184.5148155773591
         assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 2.863093639574134
+        expect = 2.6776592613288615
         assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
@@ -141,7 +147,7 @@ def test_MB_generic_model(gen_most_generic_model):
         assertions.append(soft_compare(df_light.w_event_rate.sum(), expect, "seeded light dark photon to muons has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 170814.34040474158
+        expect = 170814.34082341156
         assertions.append(soft_compare(df_heavy.w_event_rate.sum(), expect, "seeded heavy most-generic model has changed!", tol=RATE_TOL))
 
         # check seeded generation
@@ -154,19 +160,19 @@ def test_MB_dirt(gen_dirt_cases):
 
     with assert_all() as assertions:
         # check seeded generation
-        expect = 97748.95424415736
+        expect = 92959.4098770193
         assertions.append(soft_compare(df_1.w_event_rate.sum(), expect, "seeded sbnd dirt generation has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 40.18478255290408
+        expect = 37.37134221043932
         assertions.append(soft_compare(df_2.w_event_rate.sum(), expect, "seeded microboone dirt generation has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 293.32025701636684
+        expect = 294.3329158886668
         assertions.append(soft_compare(df_3.w_event_rate.sum(), expect, "seeded icarus dirt generation has changed!", tol=RATE_TOL))
 
         # check seeded generation
-        expect = 533.4973641644734
+        expect = 507.9630594735553
         assertions.append(soft_compare(df_4.w_event_rate.sum(), expect, "seeded miniboone dirt generation has changed!", tol=RATE_TOL))
 
 
@@ -240,37 +246,37 @@ def test_xsecs():
         with assert_all() as assertions:
             assertions.append(
                 soft_assert(
-                    close_enough(np.sum(dipole_xs[0] + dipole_xs_subd[0] + dipole_xs[1] + dipole_xs_subd[1]) * 1e38, 1.167635698988556, **kwargs),
+                    close_enough(np.sum(dipole_xs[0] + dipole_xs_subd[0] + dipole_xs[1] + dipole_xs_subd[1]) * 1e38, 1.1676788882664357, **kwargs),
                     "seeded dipole_xs_subd prediction changed.",
                 )
             )
             assertions.append(
                 soft_assert(
-                    close_enough(np.sum(vector_l_xs[0] + vector_l_xs_subd[0] + vector_l_xs[1] + vector_l_xs_subd[1]) * 1e38, 47.713124347802, **kwargs),
+                    close_enough(np.sum(vector_l_xs[0] + vector_l_xs_subd[0] + vector_l_xs[1] + vector_l_xs_subd[1]) * 1e38, 45.93749473155065, **kwargs),
                     "seeded vector_l_xs_subd prediction changed.",
                 )
             )
             assertions.append(
                 soft_assert(
-                    close_enough(np.sum(scalar_l_xs[0] + scalar_l_xs_subd[0] + scalar_l_xs[1] + scalar_l_xs_subd[1]) * 1e38, 1.292457796553301e-06, **kwargs),
+                    close_enough(np.sum(scalar_l_xs[0] + scalar_l_xs_subd[0] + scalar_l_xs[1] + scalar_l_xs_subd[1]) * 1e38, 1.2924621111785963e-06, **kwargs),
                     "seeded scalar_l_xs_subd prediction changed.",
                 )
             )
             assertions.append(
                 soft_assert(
-                    close_enough(np.sum(scalar_l_xs[0] + scalar_l_xs_subd[0] + scalar_l_xs[1] + scalar_l_xs_subd[1]) * 1e38, 1.292457796553301e-06, **kwargs),
+                    close_enough(np.sum(scalar_l_xs[0] + scalar_l_xs_subd[0] + scalar_l_xs[1] + scalar_l_xs_subd[1]) * 1e38, 1.2924621111785963e-06, **kwargs),
                     "seeded scalar_l_xs_subd prediction changed.",
                 )
             )
             assertions.append(
                 soft_assert(
-                    close_enough(np.sum(vector_h_xs[0] + vector_h_xs_subd[0] + vector_h_xs[1] + vector_h_xs_subd[1]) * 1e38, 0.0010013759182688985, **kwargs),
+                    close_enough(np.sum(vector_h_xs[0] + vector_h_xs_subd[0] + vector_h_xs[1] + vector_h_xs_subd[1]) * 1e38, 0.0009587439873498676, **kwargs),
                     "seeded vector_h_xs_subd prediction changed.",
                 )
             )
             assertions.append(
                 soft_assert(
-                    close_enough(np.sum(scalar_h_xs[0] + scalar_h_xs_subd[0] + scalar_h_xs[1] + scalar_h_xs_subd[1]) * 1e38, 5.916783033781255e-11, **kwargs),
+                    close_enough(np.sum(scalar_h_xs[0] + scalar_h_xs_subd[0] + scalar_h_xs[1] + scalar_h_xs_subd[1]) * 1e38, 5.916678389830642e-11, **kwargs),
                     "seeded scalar_h_xs_subd prediction changed.",
                 )
             )

@@ -21,6 +21,7 @@ from DarkNews.model import ThreePortalModel
 from DarkNews.nuclear_tools import NuclearTarget
 from DarkNews.processes import UpscatteringProcess
 
+from .dis_reference import dipole_dis_diff_xsec_dxdy, em_structure_function
 from .helpers import assert_all, soft_assert
 
 trapz = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
@@ -137,9 +138,9 @@ def test_em_structure_function_scales_with_nucleon_count():
     x = np.array([0.05, 0.2, 0.5])
     Q2 = np.full_like(x, 100.0)
 
-    f_1_0 = dnpdf.em_structure_function(pdf, x, Q2, Z=1, N=0)
-    f_0_1 = dnpdf.em_structure_function(pdf, x, Q2, Z=0, N=1)
-    f_8_8 = dnpdf.em_structure_function(pdf, x, Q2, Z=8, N=8)
+    f_1_0 = em_structure_function(pdf, x, Q2, Z=1, N=0)
+    f_0_1 = em_structure_function(pdf, x, Q2, Z=0, N=1)
+    f_8_8 = em_structure_function(pdf, x, Q2, Z=8, N=8)
 
     with assert_all() as errors:
         errors.append(soft_assert(np.all(f_1_0 > 0), "proton structure function must be positive"))
@@ -334,7 +335,7 @@ def test_dis_total_xsec_matches_direct_integration():
         if ylo >= ymax:
             continue
         ys = np.geomspace(ylo, float(ymax), 90)
-        dsdx[i] = trapz(amps.dis_diff_xsec_dxdy(Enu, np.full_like(ys, xv), ys, proc), ys)
+        dsdx[i] = trapz(dipole_dis_diff_xsec_dxdy(Enu, np.full_like(ys, xv), ys, proc), ys)
     reference = trapz(dsdx, xs)
 
     # The reference is the helicity-SUMMED closed form, while the generator integrates one
@@ -386,7 +387,7 @@ def test_dipole_dis_helicities_sum_to_the_closed_form(HNLtype):
             assert E.size > 50, f"too few physical points at E={Enu}, mN={mN}"
 
             pieces = {h: dis_diff_xsec_total(E, x, y, proc) for h, proc in procs.items()}
-            closed_form = amps.dis_diff_xsec_dxdy(E, x, y, procs["conserving"])
+            closed_form = dipole_dis_diff_xsec_dxdy(E, x, y, procs["conserving"])
             total = pieces["conserving"] + pieces["flipping"]
 
             # Typically ~1e-12; a few points near the edge of phase space lose digits to
@@ -482,6 +483,19 @@ def test_zprime_couples_to_the_em_current_not_the_weak_one():
         # antiquarks flip the vector coupling, as the EM current does
         errors.append(soft_assert(abs(antiup.dV + gV_u) < 1e-12, "the antiquark vector coupling must flip sign"))
         errors.append(soft_assert(antiup.dA == up.dA and antiup.cA == up.cA, "the antiquark axial couplings must not flip sign"))
+
+
+def test_total_xsec_selects_the_diagram_in_dis():
+    """total_xsec(diagrams=[d]) must integrate diagram d alone, and the diagrams must add up to the total."""
+    proc = _build_zprime_process(_toy_pdf(), epsilon=1e-2, Umu4=1e-3)
+    kwargs = dict(NEVAL=2000, NINT=5, seed=3)
+    total = proc.total_xsec(np.array([200.0]), **kwargs)[0]
+    parts = {d: proc.total_xsec(np.array([200.0]), diagrams=[d], **kwargs)[0] for d in proc.calculable_diagrams}
+
+    assert total > 0
+    assert {"NC_SQR", "KinMix_SQR", "KinMix_NC_inter"} <= set(parts)
+    assert all(abs(value) < total for value in parts.values()), f"a single diagram equals or exceeds the total: {parts} vs {total}"
+    assert sum(parts.values()) == pytest.approx(total, rel=0.02)
 
 
 def test_zprime_included_in_the_generator_dis_sum():
@@ -767,11 +781,12 @@ def test_tmm_amplitude_unchanged_at_moderate_energy():
     contains Z and Z' exchange and all interference terms. The references were 5.4899e-42,
     3.2690e-42, and 3.2463e-42 with the original expression, and 6.1560e-42, 3.9401e-42, and
     3.9175e-42 in version 1.0. They were re-minted for version 1.1, which adds the interference of
-    the dipole with the Z' and corrects the relative sign of the Z and Z' couplings. The dipole
-    term itself is unchanged (tests/test_kernels.py).
+    the dipole with the Z' and corrects the relative sign of the Z and Z' couplings, and again
+    (from 7.0225e-42, 3.2978e-42, and 3.2472e-42) for the low-energy input scheme, which lowers the
+    Z' part by 3.7%. The dipole term itself is unchanged (tests/test_kernels.py).
     """
     proc = _build_regime_process("coherent", pdf=None)
-    reference = {1.0: 7.0225e-42, 10.0: 3.2978e-42, 1e3: 3.2472e-42}
+    reference = {1.0: 6.8458e-42, 10.0: 3.1536e-42, 1e3: 3.1037e-42}
 
     with assert_all() as errors:
         for Enu, expected in reference.items():
@@ -802,7 +817,7 @@ def _build_dipole_process(mN, mu_nuN, pdf, target="O16", helicity="conserving", 
     """A DIS-regime dipole process. The paper's mu_nuN is DarkNews' Tij = mu_tr/2.
 
     The helicity only matters to the generator path (dis_diff_xsec_dxdy_terms): the closed
-    form dis_diff_xsec_dxdy that is compared against the paper is summed over it.
+    form dipole_dis_diff_xsec_dxdy that is compared against the paper is summed over it.
     """
     # dipole only: with a Z or Z' coupling the total would also contain their interference with the dipole
     model = ThreePortalModel(m4=mN, mu_tr_mu4=2 * mu_nuN, mzprime=1.25, HNLtype=HNLtype, Umu4=0.0, epsilon=0.0)
@@ -827,7 +842,7 @@ def _dsigma_dy_dipole(Enu, y, proc, nx=200, q2min=2.0):
     xs = np.geomspace(max(xlo, 1e-9), 1.0, nx)
     ymin, ymax = ps.dis_ylimits(Enu, xs, mN, M)
     Q2 = 2 * M * Enu * xs * y
-    d2 = amps.dis_diff_xsec_dxdy(Enu, xs, np.full_like(xs, y), proc)
+    d2 = dipole_dis_diff_xsec_dxdy(Enu, xs, np.full_like(xs, y), proc)
     mask = (y > np.maximum(ymin, 0.0)) & (y < ymax) & (Q2 > q2min)
     return trapz(np.where(mask, d2, 0.0), xs)
 

@@ -405,7 +405,7 @@ def diff_gamma_Ni_to_Nj_ell_ell(PS, process, diagrams=["total"]):
     k3CM = const.kallen_sqrt(m1**2, u, m3**2) / 2.0 / m1
     k4CM = const.kallen_sqrt(m1**2, t, m4**2) / 2.0 / m1
     c34 = (t + u - m2**2 - m1**2 + 2 * E3CM_decay * E4CM_decay) / (2 * k3CM * k4CM)
-    s3s34 = np.sqrt(1.0 - c3 * c3) * np.sqrt(1.0 - c34 * c34)
+    s3s34 = np.sqrt(np.maximum(0.0, (1.0 - c3 * c3) * (1.0 - c34 * c34)))
     c4 = c3 * c34 - s3s34 * np.cos(phi34)
     sk3 = -k3CM * c3
     sk4 = -k4CM * c4
@@ -526,7 +526,7 @@ def gamma_Ni_to_nu_nu_nu(TheoryModel, nu_parent):
         G[3, :3] = np.conjugate(light_heavy)
         return G
 
-    c_light = getattr(TheoryModel, "_weak_vertex", const.gweak / 2 / const.cw) * getattr(TheoryModel, "_g_weak_correction", 1.0)
+    c_light = getattr(TheoryModel, "_weak_vertex", const.gZ / 2) * getattr(TheoryModel, "_g_weak_correction", 1.0)
     couplings = [(matrix(TheoryModel.c_aj[:3, i], c_light * np.eye(3)), MZBOSON)]
 
     if TheoryModel.has_vector_coupling:

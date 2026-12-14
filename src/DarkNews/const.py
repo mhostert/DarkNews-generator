@@ -125,12 +125,30 @@ Q, inv_alphaQED = np.genfromtxt(files("DarkNews.include.aux_data").joinpath("alp
 runningAlphaQED = interpolate.interp1d(Q, 1.0 / inv_alphaQED)
 
 ################################################
-# Weak sector
+# Electroweak inputs: the low-energy effective scheme
+#
+# DarkNews works at tree level and at momentum transfers far below the weak scale. Its three
+# coupling inputs are the strengths measured there, each used for the sector it normalizes:
+#
+#   alphaQED  alpha(Q2 -> 0): every photon vertex, including the kinetic-mixing coupling e*epsilon,
+#   Gf        the Fermi constant: charged and neutral currents, with rho = 1,
+#   s2w       sin^2(theta_W) at Q2 -> 0 (MSbar): the vector neutral-current couplings T3 - 2 Q s2w.
+#
+# The tree-level relations among them (e = g sw, m_W = m_Z cw) hold only up to radiative
+# corrections of several percent, and we do not assume them. The W and Z masses enter through the
+# propagators and through the definitions below.
 Gf = 1.16637876e-5  # Fermi constant (GeV^-2)
-gweak = np.sqrt(Gf * m_W**2 * 8 / np.sqrt(2))
-s2w = 0.22343  # On-shell
+s2w = 0.23863  # sin^2(theta_W) at Q2 -> 0 in the MSbar scheme (PDG). The on-shell value is 0.22343.
 sw = np.sqrt(s2w)
 cw = np.sqrt(1.0 - s2w)
+
+# W coupling: g^2 / (8 m_W^2) = Gf / sqrt(2)
+gweak = np.sqrt(Gf * m_W**2 * 8 / np.sqrt(2))
+# Z coupling g / cw: (g / 2 cw)^2 / m_Z^2 = sqrt(2) Gf, i.e., rho = 1. Use gZ, not gweak / cw.
+gZ = np.sqrt(4 * np.sqrt(2) * Gf) * m_Z
+# Charge implied by gZ and the weak angle at tree level, e = g sw. It appears only inside the
+# kinetic-mixing algebra of ThreePortalModel, which rescales it to eQED (see there).
+e_tree = gZ * sw * cw
 
 ################################################
 # Higgs -- https://pdg.lbl.gov/2019/reviews/rpp2018-rev-higgs-boson.pdf

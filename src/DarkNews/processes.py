@@ -94,9 +94,8 @@ class UpscatteringProcess:
         elif self.scattering_regime == "n-el":
             self.target_multiplicity = self.nuclear_target.N
         elif self.scattering_regime == "DIS":
-            # The DIS structure function (DarkNews.pdf.em_structure_function) already
-            # sums over the Z protons and N neutrons of the nucleus, so no extra
-            # constituent multiplicity is applied here.
+            # The DIS cross section (amplitudes.dis_diff_xsec_dxdy_terms) already sums over the
+            # Z protons and N neutrons of the nucleus, so no extra multiplicity is applied here.
             self.target_multiplicity = 1
         elif self.scattering_regime == "electron":
             self.target_multiplicity = self.nuclear_target.Z
@@ -316,8 +315,11 @@ class FermionDileptonDecay:
         self.Ca = TheoryModel.ceA
         self.Dv = TheoryModel.deV
         self.Da = TheoryModel.deA
-        self.Ds = TheoryModel.deS
-        self.Dp = TheoryModel.deP
+        # The gauge couplings are universal. The scalar couplings are those of the lepton in the final
+        # state: in the three-portal model they are proportional to its mass.
+        is_muon = abs(int(final_lepton1.pdgid)) == 13
+        self.Ds = getattr(TheoryModel, "dmuS", TheoryModel.deS) if is_muon else TheoryModel.deS
+        self.Dp = getattr(TheoryModel, "dmuP", TheoryModel.deP) if is_muon else TheoryModel.deP
 
         if nu_parent == pdg.neutrino4:
             self.m_parent = TheoryModel.m4
@@ -519,7 +521,7 @@ class FermionDileptonDecay:
             PS = Cfv.get_cosTheta(Pnu_CM)
             return dr.diff_gamma_Ni_to_Nj_S(
                 cost=PS, vertex_ij=self.Sih, mi=self.m_parent, mj=self.m_daughter, mS=self.mhprime, HNLtype=self.HNLtype, h=self.h_parent
-            ) * dr.gamma_S_to_ell_ell(vertex=self.TheoryModel.deS, mS=self.mhprime, m_ell=self.mm)
+            ) * dr.gamma_S_to_ell_ell(vertex=self.Ds, mS=self.mhprime, m_ell=self.mm)
         elif self.vector_off_shell and self.scalar_off_shell:
             # Ni (k1) --> ell-(k2)  ell+(k3)  Nj(k4)
 

@@ -146,6 +146,8 @@ def add_generic_bsm_arguments(parser, DEFAULTS):
 
     parser.add_argument("--deS", type=float, help="h' scalar vertex to charged leptons deS")
     parser.add_argument("--deP", type=float, help="h' pseudoscalar vertex to charged leptons deP")
+    parser.add_argument("--dmuS", type=float, help="h' scalar vertex to muons dmuS (default: deS)")
+    parser.add_argument("--dmuP", type=float, help="h' pseudoscalar vertex to muons dmuP (default: deP)")
     parser.add_argument("--duS", type=float, help="h' scalar vertex to up quark duS")
     parser.add_argument("--duP", type=float, help="h' pseudoscalar vertex to up quark duP")
     parser.add_argument("--ddS", type=float, help="h' scalar vertex to down quark ddS")
@@ -185,9 +187,19 @@ def add_scope_arguments(parser, DEFAULTS):
     parser.add_argument("--experiment", type=str.lower, help="experiment file path or keyword")
 
     ##### scattering types
-    parser.add_argument("--nopelastic", help="do not generate proton elastic events", action="store_true")
-    parser.add_argument("--nocoh", help="do not generate coherent events", action="store_true")
-    parser.add_argument("--include_nelastic", help="generate neutron elastic events", action="store_true")
+    regimes = {"coherent": "coherent", "p-el": "p-el", "n-el": "n-el", "dis": "DIS"}
+    parser.add_argument(
+        "--scattering_regimes",
+        type=lambda name: regimes.get(name.lower(), name),
+        nargs="+",
+        choices=list(regimes.values()),
+        help="scattering regimes to generate, used as given (preferred over the three switches below). DIS also needs --dis_pdf",
+    )
+    parser.add_argument("--dis_pdf", type=str, help="name of the parton distribution set of the DIS regime, e.g., CT18NNLO")
+    # kept for backward compatibility
+    parser.add_argument("--nopelastic", help="do not generate proton elastic events (prefer --scattering_regimes)", action="store_true")
+    parser.add_argument("--nocoh", help="do not generate coherent events (prefer --scattering_regimes)", action="store_true")
+    parser.add_argument("--include_nelastic", help="generate neutron elastic events (prefer --scattering_regimes)", action="store_true")
 
     parser.add_argument("--noHC", help="do not include helicity conserving events", action="store_true")
     parser.add_argument("--noHF", help="do not include helicity flipping events", action="store_true")

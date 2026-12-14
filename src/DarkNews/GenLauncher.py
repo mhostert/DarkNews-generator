@@ -170,6 +170,8 @@ GENERIC_MODEL_ARGS = [
     "ddA",
     "deS",
     "deP",
+    "dmuS",
+    "dmuP",
     "duS",
     "duP",
     "ddS",
@@ -236,9 +238,11 @@ class GenLauncher:
         self.nopelastic = False
         self.include_nelastic = False
         self.nocoh = False
-        # Which scattering regimes to generate. "DIS" is opt-in: it is left out of the
-        # default because it needs a PDF set, which DarkNews does not bundle.
-        self.scattering_regimes = ["coherent", "p-el", "n-el"]
+        # Which scattering regimes to generate, among VALID_SCATTERING_REGIMES. This is the preferred
+        # way to choose them, and the list is used as given. If it is None, the regimes follow the
+        # older switches: coherent unless nocoh, p-el unless nopelastic, and n-el only with
+        # include_nelastic. "DIS" is opt-in because it needs a PDF set, which DarkNews does not bundle.
+        self.scattering_regimes = None
         # PDF set for the DIS regime: either a DarkNews.pdf.PDFSet or a set name to
         # hand to DarkNews.pdf.mkPDF. Required when "DIS" is requested, e.g.
         # GenLauncher(..., scattering_regimes=["DIS"], dis_pdf="CT18NNLO").
@@ -579,16 +583,26 @@ class GenLauncher:
             ValueError: if the configuration is empty, names an unknown scattering regime,
                 requests DIS without a PDF set, or yields no cases at all.
         """
+        # An explicit list of regimes is used as given: "n-el" in it needs no include_nelastic. nocoh
+        # and nopelastic still remove their regime. The regimes are generated in a fixed order, so
+        # that the events do not depend on the order of the list.
+        explicit_regimes = self.scattering_regimes is not None
+        if explicit_regimes:
+            requested = [self.scattering_regimes] if isinstance(self.scattering_regimes, str) else list(self.scattering_regimes)
+            regimes = [r for r in VALID_SCATTERING_REGIMES if r in requested] + [r for r in requested if r not in VALID_SCATTERING_REGIMES]
+        else:
+            regimes = ["coherent", "p-el", "n-el"]
+
         scope = {
             "NO_COH": self.nocoh,
             "NO_PELASTIC": self.nopelastic,
-            "INCLUDE_NELASTIC": self.include_nelastic,
+            "INCLUDE_NELASTIC": self.include_nelastic or explicit_regimes,
             "HELICITIES": self.helicities,
             "FLAVORS": self.projectiles,
             "UPSCATTERED_NUS": self.upscattered_nus,
             "OUTGOING_NUS": self.outgoing_nus,
             "DECAY_PRODUCTS": [self.decay_product],
-            "SCATTERING_REGIMES": list(self.scattering_regimes),
+            "SCATTERING_REGIMES": regimes,
         }
 
         unknown_keys = sorted(set(kwargs) - set(scope))

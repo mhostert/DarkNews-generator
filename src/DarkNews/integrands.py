@@ -75,9 +75,12 @@ class UpscatteringXsec(vg.BatchIntegrand):
             # the elastic Q2 sampler below does not describe DIS.
             Enu_arr = np.full(np.shape(x[:, 0]), Enu, dtype=float)
             xbj, ybj, dis_jac = _sample_dis_xy(Enu_arr, x[:, 0], x[:, 1], ups_case, M, ups_case.m_ups)
-            diff_xsec = dis_diff_xsec_total(Enu_arr, xbj, ybj, ups_case)
+            diff_xsec = dis_diff_xsec_total(Enu_arr, xbj, ybj, ups_case, diagram=self.diagram)
             diff_xsec = np.nan_to_num(diff_xsec, nan=0.0, posinf=0.0, neginf=0.0)
-            diff_xsec = np.clip(diff_xsec, 0.0, None) * dis_jac
+            if self.diagram == "total":
+                # round-off can drive a vanishing total slightly negative; interference terms keep their sign
+                diff_xsec = np.clip(diff_xsec, 0.0, None)
+            diff_xsec = diff_xsec * dis_jac
 
             self.int_dic = OrderedDict()
             self.int_dic["diff_xsec"] = diff_xsec / self.norm["diff_xsec"]
@@ -217,7 +220,7 @@ class HNLDecay(vg.BatchIntegrand):
                 ##############################################
                 # mediator decay M --> ell+ ell-
                 self.int_dic["diff_decay_rate_1"] = dr.gamma_S_to_ell_ell(
-                    vertex=self.decay_case.TheoryModel.deS, mS=self.decay_case.mhprime, m_ell=self.decay_case.mm
+                    vertex=self.decay_case.Ds, mS=self.decay_case.mhprime, m_ell=self.decay_case.mm
                 ) * np.full_like(self.int_dic["diff_decay_rate_0"], 1.0)
 
             elif self.decay_case.vector_off_shell and self.decay_case.scalar_off_shell:
@@ -332,17 +335,18 @@ def _sample_dis_xy(Enu, ux, uy, ups_case, M, mHNL, q2min=phase_space.Q2_DIS_MIN)
     return xbj, ybj, jacobian
 
 
-def dis_diff_xsec_total(Enu, xbj, ybj, ups_case):
+def dis_diff_xsec_total(Enu, xbj, ybj, ups_case, diagram="total"):
     """Deep-inelastic d^2sigma/dx dy of this model, for the helicity of ``ups_case``.
 
     All mediators the model switches on (Z, Z', h', and the dipole) are summed at the amplitude
     level on each quark, so that their interference is included. Summing the "conserving" and
-    "flipping" cases gives the full rate exactly once.
+    "flipping" cases gives the full rate exactly once. ``diagram`` selects a single term, as in
+    amplitudes.upscattering_dxsec_dQ2.
     """
     # vegas throws points across the whole hypercube, including corners that are kinematically
     # closed. The amplitudes produce nan/inf there and the caller masks them off.
     with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-        return amps.dis_diff_xsec_dxdy_terms(Enu, xbj, ybj, ups_case, diagrams=["total"])["total"]
+        return amps.dis_diff_xsec_dxdy_terms(Enu, xbj, ybj, ups_case, diagrams=[diagram])["total"]
 
 
 class UpscatteringHNLDecay(vg.BatchIntegrand):
@@ -496,7 +500,7 @@ class UpscatteringHNLDecay(vg.BatchIntegrand):
                 ##############################################
                 # mediator decay M --> ell+ ell-
                 self.int_dic["diff_decay_rate_1"] = dr.gamma_S_to_ell_ell(
-                    vertex=decay_case.TheoryModel.deS, mS=decay_case.mhprime, m_ell=decay_case.mm
+                    vertex=decay_case.Ds, mS=decay_case.mhprime, m_ell=decay_case.mm
                 ) * np.full_like(self.int_dic["diff_decay_rate_0"], 1.0)
 
             elif decay_case.vector_off_shell and decay_case.scalar_off_shell:

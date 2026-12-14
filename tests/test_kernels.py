@@ -169,22 +169,28 @@ def test_scalar_cases_reproduce_the_golden_values_of_version_1_0():
 
 def test_only_documented_regimes_move_with_respect_to_version_1_0():
     """Light dark photon on real targets, at forward angles, where the rate is. Coherent and
-    proton-elastic scattering are dominated by Z' exchange and must stay within the size of the
-    Z-Z' interference, whose sign was corrected (0.03% and below). At backward angles Z exchange
-    is comparable and the cross section moves by O(1). Neutron-elastic scattering is new: the Z'
-    couples to the magnetic moment of the neutron."""
+    proton-elastic scattering are dominated by Z' exchange. They must reproduce version 1.0 up to
+    the one intended change of normalization, the charge in e * epsilon (alpha(0) in place of the
+    tree-level g^2 s_W^2 / 4 pi of the on-shell scheme of 1.0, a factor 0.9628 in the rate), and up
+    to the Z-Z' interference, whose sign was corrected (0.1% and below). At backward angles Z
+    exchange is comparable and the cross section moves by O(1). Neutron-elastic scattering is new:
+    the Z' couples to the magnetic moment of the neutron."""
     from .test_amplitudes import _evaluate
 
     data = json.loads((Path(__file__).parent / "data" / "amplitude_references_v1_0.json").read_text())
     q2_fractions = data["q2_fractions"]
     worst = {"coherent": 0.0, "p-el": 0.0}
     neutron_ratios = []
+    # version 1.0: e_tree = g sin(theta_W) with g from (G_F, m_W) and the on-shell sin^2(theta_W) = 0.22343
+    e_v1_0 = np.sqrt(8 * const.Gf * const.m_W**2 / np.sqrt(2) * 0.22343)
+    charge_ratio = (const.eQED / e_v1_0) ** 2
+    assert charge_ratio == pytest.approx(0.9628, abs=2e-4)
     for key, expected in data["values"].items():
         case, target, regime, helicity, projectile, energy = key.split("|")
         if case != "vector_light" or helicity != "conserving" or float(energy) > 20:
             continue
         got = _evaluate(case, target, regime, helicity, projectile, float(energy), q2_fractions)
-        ratio = got / np.asarray(expected)
+        ratio = got / (charge_ratio * np.asarray(expected))
         if regime == "n-el":
             neutron_ratios.append(float(ratio[0]))
         else:
@@ -306,7 +312,7 @@ def test_nucleon_currents_carry_the_charges_and_moments_of_the_nucleon(regime, t
     """
     model = dn.model.ThreePortalModel(m4=0.1, Umu4=1e-2, epsilon=0.0, gD=0.0)
     proc = _process(model, regime)
-    weak, s2w = const.gweak / 2 / const.cw, const.s2w
+    weak, s2w = const.gZ / 2, const.s2w
 
     F1, F2, GA, GP = (np.ravel(x)[0] / weak for x in amps.target_currents(proc, np.array([0.0]))["Z"])
     assert abs(F1 - (tau3 * (0.5 - s2w) - s2w)) < 1e-12
@@ -339,7 +345,7 @@ def test_neutral_current_elastic_matches_llewellyn_smith(regime, tau3):
 
     The form factors are those of the previous test. This one checks the matrix element: its
     dependence on F1, F2, and G_A, on the kinematics, and its normalization."""
-    weak = const.gweak / 2 / const.cw
+    weak = const.gZ / 2
     model = dn.model.GenericHNLModel(
         m4=1e-5, c_mu4=weak, cuV=weak * (0.5 - 4 * const.s2w / 3), cdV=weak * (-0.5 + 2 * const.s2w / 3), cuA=weak / 2, cdA=-weak / 2
     )
@@ -355,8 +361,7 @@ def test_neutral_current_elastic_matches_llewellyn_smith(regime, tau3):
     C = (G**2 + F1**2 + tau * F2**2) / 4
     contact = (const.MZBOSON**2 / (Q2 + const.MZBOSON**2)) ** 2
     expected = const.Gf**2 * M**2 / (8 * np.pi * Enu**2) * (A + B * su / M**2 + C * su**2 / M**4) * contact * const.invGeV2_to_cm2
-    # G_F is defined through M_W in const.py: g^2 / (4 c_W^2 M_Z^2) = sqrt(2) G_F (M_W / c_W M_Z)^2
-    expected = expected * (const.m_W / const.cw / const.m_Z) ** 4
+    # no other factor: the Z coupling is normalized to G_F with rho = 1 (const.gZ)
     assert np.allclose(got, expected, rtol=1e-6), f"NC elastic / Llewellyn Smith = {got / expected}"
 
 
@@ -385,5 +390,5 @@ def test_neutrino_electron_scattering_matches_the_standard_model(projectile, gL)
 @pytest.mark.parametrize("hnltype, factor", [("dirac", 1.0), ("majorana", 2.0)])
 def test_three_neutrino_width_matches_the_standard_model(hnltype, factor):
     model = dn.model.ThreePortalModel(m4=0.3, Ue4=0.01, Umu4=0.02, Utau4=0.005, epsilon=0.0, gD=0.0, HNLtype=hnltype)
-    expected = factor * const.Gf**2 * 0.3**5 * (0.01**2 + 0.02**2 + 0.005**2) / (192 * np.pi**3) * (const.m_W / const.cw / const.m_Z) ** 4
+    expected = factor * const.Gf**2 * 0.3**5 * (0.01**2 + 0.02**2 + 0.005**2) / (192 * np.pi**3)
     assert abs(decay_rates.gamma_Ni_to_nu_nu_nu(model, model.neutrino4) / expected - 1) < 1e-3

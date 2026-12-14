@@ -1,9 +1,8 @@
 """Parton distribution function (PDF) interface for the DIS scattering regime.
 
 DarkNews does not ship a PDF set. This module defines a small backend-agnostic
-interface so a real set (via LHAPDF, a bundled grid, etc.) can be plugged in, plus
-the electromagnetic structure-function combination used by the dipole-portal DIS
-cross section.
+interface so a real set (via LHAPDF, a bundled grid, etc.) can be plugged in. The
+sum over quarks is done in DarkNews.amplitudes.dis_diff_xsec_dxdy_terms.
 
 Design goals:
   * keep the physics code (amplitudes.py) independent of *which* PDF set is used;
@@ -32,16 +31,7 @@ import numpy as np
 
 logger = logging.getLogger("logger." + __name__)
 
-# Squared electric charges of the quarks, keyed by |PDG id|.
-QUARK_CHARGE2 = {
-    1: 1.0 / 9.0,  # d
-    2: 4.0 / 9.0,  # u
-    3: 1.0 / 9.0,  # s
-    4: 4.0 / 9.0,  # c
-    5: 1.0 / 9.0,  # b
-}
-
-# Active quark flavors summed over in the structure function (add top only if a
+# Active quark flavors summed over in the DIS cross section (add top only if a
 # set/scale ever warrants it -- irrelevant at neutrino-telescope energies).
 DIS_FLAVORS = (1, 2, 3, 4, 5)
 
@@ -51,8 +41,8 @@ class PDFSet(ABC):
 
     Concrete subclasses only need to implement :meth:`xfxQ2`, returning
     ``x * f(x, Q2)`` for a given parton id, exactly as LHAPDF does. Everything
-    else (isospin rotation to the neutron, the EM structure function) is built on
-    top of that single method.
+    else (the isospin rotation to the neutron, the sum over quarks) is built on top of
+    that single method.
     """
 
     @abstractmethod
@@ -266,30 +256,3 @@ def _neutron_from_proton(pid):
     if abs(pid) == 2:
         return 1 * np.sign(pid) if pid != 0 else 1
     return pid
-
-
-def em_structure_function(pdf, x, Q2, Z, N):
-    """Electromagnetic structure combination summed over a nucleus.
-
-    Returns  sum_q e_q^2 * [ Z (q_p + qbar_p) + N (q_n + qbar_n) ](x, Q2),
-
-    i.e. the F2-like quark+antiquark charge-weighted sum entering the dipole-portal
-    DIS cross section (paper: sum_i e_i^2 q_i(x)). The neutron distributions are
-    obtained from the proton set by isospin (u<->d). Vectorized over x, Q2.
-
-    Args:
-        pdf (PDFSet): proton PDF set.
-        x, Q2 (array): Bjorken x and momentum transfer squared [GeV^2].
-        Z, N (int): proton and neutron numbers of the target nucleus.
-    """
-    x = np.asarray(x, dtype=float)
-    Q2 = np.asarray(Q2, dtype=float)
-    total = np.zeros(np.broadcast(x, Q2).shape)
-    for q in DIS_FLAVORS:
-        e2 = QUARK_CHARGE2[q]
-        # proton: quark q and antiquark -q
-        fp = pdf.fxQ2(q, x, Q2) + pdf.fxQ2(-q, x, Q2)
-        # neutron via isospin rotation of the proton set
-        fn = pdf.fxQ2(_neutron_from_proton(q), x, Q2) + pdf.fxQ2(_neutron_from_proton(-q), x, Q2)
-        total = total + e2 * (Z * fp + N * fn)
-    return total
