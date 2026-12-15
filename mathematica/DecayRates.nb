@@ -829,6 +829,111 @@ Coefficient[msqPolV[\"majorana\"] /. epsS -> 0, h], sg = mi^2 + mj^2 + 2 me^2 - 
 Simplify[Coefficient[msqPolV[\"dirac\"] /. gA -> 0, h]] =!= 0}]\nGrid[Prepend[Table[{type, Sequence @@ \
 (LeafCount /@ Values[polarizedV[type]])}, {type, {\"dirac\", \"majorana\"}}], {\"type\", Sequence @@ \
 Keys[polarizedV[\"dirac\"]]}], Frame -> All]", "Input"], 
+  Cell["3.6 Total rate for a massless daughter", "Subsection"], 
+  Cell["We now turn to the case mj = 0, for which b = a and the integral of Section 3.5 is elementary. The \
+Majorana structures MV and MA are proportional to a - b, i.e., to mi mj, and vanish: the Majorana width is \
+twice the Dirac width and does not depend on Re g^2. The integrand is Sqrt[t (t - c)] times a rational \
+function of t. We solve for its antiderivative in the form Sqrt[t (t - c)] Q(t) + B \[ScriptL](t) + C \
+\[Lambda](t), with Q rational and two logarithms that vanish at t = c. At t = a the width depends on \[Beta] \
+= Sqrt[1 - c/a], \[Beta]V = Sqrt[1 - c/mV2], L = Log[(1 + \[Beta])/(1 - \[Beta])], and LV = Log[(\[Beta]V + \
+\[Beta])/(\[Beta]V - \[Beta])], through J_X = X_beta \[Beta] + X_L L + X_LV LV/\[Beta]V for X = NV, NA.", \
+"Text"], 
+  Cell["(* mj = 0: b = a. The Majorana structures are proportional to a - b and vanish *)\nstructuresV0 = \
+Simplify /@ (structuresV /. b -> a);\n{structuresV0[\"MV\"], structuresV0[\"MA\"]}\n(* antiderivative G(t) = \
+Sqrt[t (t - c)] Q(t) + B ell(t) + C lam(t), with G(c) = 0, ell(a) = L, lam(a) = LV *)\nellV0[tt_] := 2 \
+Log[(Sqrt[tt] + Sqrt[tt - c])/Sqrt[c]];\nlamV0[tt_] := Log[(Sqrt[tt (mV2 - c)] + Sqrt[mV2 (tt - c)])/(Sqrt[tt \
+(mV2 - c)] - Sqrt[mV2 (tt - c)])];\nantiderivativeV0[x_] := Module[{Q = q0/t + p0 + p1 t + p2 t^2 + q1/(mV2 - \
+t), dEll, dLam, eq, sol},\n   dEll = Simplify[Sqrt[t (t - c)] D[ellV0[t], t], Assumptions -> {t > c > 0, mV2 \
+> t}];\n   dLam = Simplify[Sqrt[t (t - c)] D[lamV0[t], t], Assumptions -> {t > c > 0, mV2 > t}];\n   eq = \
+Together[D[Q, t] + Q (2 t - c)/(2 t (t - c)) + (BB dEll + CC dLam)/(t (t - c)) - (a - t) structuresV0[x]/(t^2 \
+(mV2 - t)^2)];\n   sol = First[Solve[Thread[CoefficientList[Numerator[eq], t] == 0], {q0, p0, p1, p2, q1, BB, \
+CC}]];\n   Simplify[{Q, BB, CC} /. sol]];\n(* J_X = X_beta beta + X_L L + X_LV LV/betaV, from G(a) with \
+Sqrt[a (a - c)] = a beta *)\ncoefficientsV0 = Association[Function[x, x -> With[{s = antiderivativeV0[x]},\n  \
+     <|\"beta\" -> Factor[a (s[[1]] /. t -> a)], \"L\" -> Factor[s[[2]]], \"LV\" -> Factor[Simplify[s[[3]] \
+Sqrt[1 - c/mV2], Assumptions -> {mV2 > c > 0}]]|>]] /@ {\"NV\", \"NA\"}];\nbracketV0[x_] := \
+coefficientsV0[x][\"beta\"] bet + coefficientsV0[x][\"L\"] LL + coefficientsV0[x][\"LV\"] \
+LV/betV;\nGammaVll3m0[\"dirac\"] = g2 (gV^2 bracketV0[\"NV\"] + gA^2 bracketV0[\"NA\"])/(384 Pi^3 mi^3 \
+mV2^2);\nGammaVll3m0[\"majorana\"] = 2 GammaVll3m0[\"dirac\"];\ntoBetas = {bet -> Sqrt[1 - c/a], betV -> \
+Sqrt[1 - c/mV2], LL -> Log[(1 + Sqrt[1 - c/a])/(1 - Sqrt[1 - c/a])],\n   LV -> Log[(Sqrt[1 - c/mV2] + Sqrt[1 \
+- c/a])/(Sqrt[1 - c/mV2] - Sqrt[1 - c/a])]};\nfromRoots0 = {a -> mi^2, c -> 4 me^2, mV2 -> \
+mV^2};\nevalGammaVll3m0[type_, point_, digits_ : 20] := N[GammaVll3m0[type] /. toBetas /. fromRoots0 /. \
+point, digits];\nColumn[KeyValueMap[Row[{#1, \": \", Column[KeyValueMap[Row[{#1, \" = \", #2}] &, #2]]}] &, \
+coefficientsV0], Dividers -> Center, Spacings -> 1]", "Input"], 
+  Cell["We check the result against the elliptic form of Section 3.5 at mj = 10^-20 (the residual difference \
+is the O(mj) Majorana interference), against the numerical integral of the spectrum, and in two limits. For \
+me \[RightArrow] 0 at fixed r = mi^2/mV^2, both J_X tend to mV2^4 (6 r - 3 r^2 - r^3 + 6 (1 - r) Log[1 - r]). \
+For mV \[GreaterGreater] mi this reproduces the muon decay width for gV = gA = 1/2 and g/mV^2 = 2 Sqrt[2] \
+G_F.", "Text"], 
+  Cell["(* against the elliptic form of Section 3.5 at mj = 10^-20, the numerical integral of the spectrum, \
+and the two-body pole *)\n(* the second point of Section 3.5 has mV = mi, where the vector goes on shell for \
+mj = 0 *)\npointsV0 = Append[#, mj -> 0] & /@ (pointsV[[{1, 3}]] /. (mj -> _) -> \
+Nothing);\nGrid[Prepend[Flatten[Table[Module[{p0 = p /. (mj -> _) -> (mj -> 0), pe = p /. (mj -> _) -> (mj -> \
+10^-20), one},\n     one = NIntegrate[Sqrt[lamV (1 - 4 me^2/t)] spectrumV[type] /. p0, {t, 4 me^2 /. p0, mi^2 \
+/. p0}, WorkingPrecision -> 35, PrecisionGoal -> 20, MaxRecursion -> 30];\n     {type, mV /. p, \
+N[evalGammaVll3m0[type, p0], 10], N[evalGammaVll3m0[type, p0, 30]/evalGammaVll3[type, pe, 60] - 1, 2], \
+N[evalGammaVll3m0[type, p0, 30]/one - 1, 2]}],\n    {p, pointsV0}, {type, {\"dirac\", \"majorana\"}}], 1], \
+{\"type\", \"mV\", \"\[CapitalGamma] (mj = 0)\", \"/(Section 3.5, mj = 10^-20) - 1\", \"/(1D integral) - \
+1\"}], Frame -> All]\n(* me -> 0 at fixed r = a/mV2, and the contact limit, which reproduces muon decay for \
+gV = gA = 1/2 and g/mV^2 = 2 Sqrt[2] GF *)\nJmeZeroV0 = mV2^4 (6 r - 3 r^2 - r^3 + 6 (1 - r) Log[1 - \
+r]);\nGammaMeZeroV0 = g2 (gV^2 + gA^2) JmeZeroV0/(384 Pi^3 mi^3 mV2^2) /. r -> mi^2/mV2 /. mV2 -> \
+mV^2;\n{N[({bracketV0[\"NV\"], bracketV0[\"NA\"]} /. toBetas)/JmeZeroV0 - 1 /. r -> a/mV2 /. {a -> 1, mV2 -> \
+17/10, c -> 10^-40}, 5],\n Simplify[Normal[Series[GammaMeZeroV0, {mV, Infinity, 4}]] /. {g2 -> 8 GF^2 mV^4, \
+gV -> 1/2, gA -> 1/2}]}", "Input"], 
+  Cell["The closed form cancels among its terms when mV \[GreaterGreater] mi. We therefore also expand the \
+propagator in powers of t/mV2. With \[Tau] = t/a and x = c/a, every term of the series is a combination of \
+the moments \[Iota]_n = \[Integral] \[Tau]^n Sqrt[\[Tau] (\[Tau] - x)] d\[Tau] over x < \[Tau] < 1. They obey \
+a two-term recursion whose terms are all positive, and the series converges as k r^k.", "Text"], 
+  Cell["(* moment series: 1/(mV2 - t)^2 = Sum_k (k + 1) t^k/mV2^(k + 2). With tau = t/a, x = c/a, and r = \
+a/mV2,\n   Gamma_dirac = g2 mi^5/(384 Pi^3 mV^4) Sum_k (k + 1) r^k Sum_j (gV^2 pV_j + gA^2 pA_j) iota_(j + k \
+- 2),\n   with iota_n = Integral_x^1 tau^n Sqrt[tau (tau - x)] dtau *)\nmomentCoefficientsV0 = Association[# \
+-> CoefficientList[Expand[(a - t) structuresV0[#]/(a^4 mV2^2) /. {t -> a tau, c -> a x, mV2 -> a/r}], tau] & \
+/@ {\"NV\", \"NA\"}];\n(* (n + 2) iota_n = beta^3 + (n + 1/2) x iota_(n - 1) follows from d/dtau [tau^(n - 1) \
+(tau (tau - x))^(3/2)]. Starting values: *)\niotaStartV0 = {LL - 2 bet, bet - x LL/2};\nModule[{xx = 3/10, \
+bb, iota},\n bb = Sqrt[1 - xx];\n iota[n_] := NIntegrate[tau^n Sqrt[tau (tau - xx)], {tau, xx, 1}, \
+WorkingPrecision -> 30, PrecisionGoal -> 20];\n Chop[N[{iota[-2], iota[-1]} - (iotaStartV0 /. {x -> xx, bet \
+-> bb, LL -> Log[(1 + bb)/(1 - bb)]}), 20], 10^-18] ~ Join ~\n  Chop[Table[N[(n + 2) iota[n] - bb^3 - (n + \
+1/2) xx iota[n - 1], 20], {n, -1, 4}], 10^-18]]\n(* the series against the closed form, at the first point of \
+pointsV0 (r = 0.35) *)\nmomentSeriesV0[type_, point_, kmax_] := Module[{xx, rr, bb, ll, iota, pv, pa},\n   \
+{xx, rr} = {4 me^2/mi^2, mi^2/mV^2} /. point; bb = Sqrt[1 - xx]; ll = Log[(1 + bb)/(1 - bb)];\n   iota[-2] = \
+ll - 2 bb; iota[-1] = bb - xx ll/2;\n   Do[iota[n] = (bb^3 + (n + 1/2) xx iota[n - 1])/(n + 2), {n, 0, kmax + \
+2}];\n   {pv, pa} = {momentCoefficientsV0[\"NV\"], momentCoefficientsV0[\"NA\"]} /. {x -> xx, r -> rr};\n   \
+(If[type === \"majorana\", 2, 1] g2 mi^5/(384 Pi^3 mV^4) /. point) Sum[(k + 1) rr^k Sum[((gV^2 pv[[j + 1]] + \
+gA^2 pa[[j + 1]]) /. point) iota[j + k - 2], {j, 0, 4}], {k, 0, \
+kmax}]];\nmomentCoefficientsV0\nTable[N[momentSeriesV0[type, pointsV0[[1]], 150]/evalGammaVll3m0[type, \
+pointsV0[[1]], 40] - 1, 3], {type, {\"dirac\", \"majorana\"}}]", "Input"], 
+  Cell["In double precision the closed form loses accuracy as mV/mi grows and near threshold, \[Beta] \
+\[RightArrow] 0. The moment series does not, but converges slowly as r \[RightArrow] 1. For \[Beta] < 1/2 the \
+starting values \[Iota]_-2 = L - 2 \[Beta] and \[Iota]_-1 = \[Beta] - x L/2 cancel, and we replace them by \
+their series in \[Beta], 2 \[Sum] \[Beta]^(2m+1)/(2m+1) and 2 \[Sum] \[Beta]^(2m+1)/((2m-1)(2m+1)) over m \
+\[GreaterEqual] 1. The C template of Section 6 uses the series for r \[LessEqual] 0.98 and the closed form \
+above. The table gives the relative error of both and of their combination.", "Text"], 
+  Cell["(* double precision: the closed form, the moment series, and their combination as in the C template \
+(series for r <= 0.98) *)\ndoubleWidthV0[point_, method_] := Module[{mi0, me0, mV0, g20, gV0, gA0, x0, r0, b, \
+bV, ll, lv, a0, c0, m0, im2, im1, iota, pv, pa, sum = 0., term, k = 0, bp, m},\n   {mi0, me0, mV0, g20, gV0, \
+gA0} = N[{mi, me, mV, g2, gV, gA} /. point];\n   x0 = 4 me0^2/mi0^2; r0 = mi0^2/mV0^2; b = Sqrt[1 - x0];\n   \
+If[method === \"closed\" || (method === \"C\" && r0 > 0.98),\n    If[x0 == 0., Return[g20 (gV0^2 + gA0^2) \
+mV0^4 (6 r0 - 3 r0^2 - r0^3 + 6 (1 - r0) Log[1 - r0])/(384 Pi^3 mi0^3)]];\n    {a0, c0, m0} = {mi0^2, 4 \
+me0^2, mV0^2}; bV = Sqrt[1 - x0 r0];\n    ll = Log[(1 + b)^2/x0]; lv = Log[(bV + b)^2/(x0 (1 - r0))];\n    \
+Return[GammaVll3m0[\"dirac\"] /. {bet -> b, betV -> bV, LL -> ll, LV -> lv, a -> a0, c -> c0, mV2 -> m0, mi \
+-> mi0, g2 -> g20, gV -> gV0, gA -> gA0}]];\n   Which[x0 == 0., {im2, im1} = {0., 1.},\n    b < 0.5, {im2, \
+im1} = {0., 0.}; bp = b^3; m = 1;\n     While[bp > 1.*^-17 b^3, im2 += 2 bp/(2 m + 1); im1 += 2 bp/((2 m - 1) \
+(2 m + 1)); bp *= b^2; m++],\n    True, ll = Log[(1 + b)^2/x0]; {im2, im1} = {ll - 2 b, b - x0 ll/2}];\n   \
+iota = Join[{im2, im1}, ConstantArray[0., 3]];\n   Do[iota[[n + 3]] = (b^3 + (n + 0.5) x0 iota[[n + 2]])/(n + \
+2), {n, 0, 2}];\n   {pv, pa} = {momentCoefficientsV0[\"NV\"], momentCoefficientsV0[\"NA\"]} /. {x -> x0, r -> \
+r0};\n   While[k < 100000,\n    term = (k + 1) r0^k ((gV0^2 pv + gA0^2 pa) . iota);\n    sum += term; \
+If[Abs[term] <= 1.*^-17 (1 - r0) Abs[sum], Break[]];\n    iota = Append[Rest[iota], (b^3 + (k + 3.5) x0 \
+iota[[-1]])/(k + 5)]; k++];\n   g20 mi0^5/(384 Pi^3 mV0^4) sum];\nprecisionPointsV0 = With[{el = 511/1000000, \
+mu = 1057/10000, cpl = {g2 -> 1, gV -> 1, gA -> 3/10}},\n   Join[#, cpl] & /@ {{mi -> 1, me -> 1/20, mV -> \
+17/10}, {mi -> 15/100, me -> el, mV -> 5/4}, {mi -> 15/100, me -> el, mV -> 16/100},\n     {mi -> 1, me -> \
+el, mV -> 10}, {mi -> 1, me -> el, mV -> 91}, {mi -> 4/10, me -> mu, mV -> 41/100}, {mi -> 10, me -> mu, mV \
+-> 1000},\n     {mi -> 103/100000, me -> el, mV -> 1/100}, {mi -> 103/100000, me -> el, mV -> 106/100000}, \
+{mi -> 103/100000, me -> el, mV -> 104/100000}, {mi -> 1, me -> 0, mV -> 101/100}, {mi -> 1, me -> 0, mV -> \
+10}}];\nexactWidthV0[p_] := If[(me /. p) == 0, N[GammaMeZeroV0 /. p, 40], evalGammaVll3m0[\"dirac\", p, \
+40]];\nprecisionTableV0 = Table[Module[{exact = exactWidthV0[p]},\n    {N[mi /. p], N[me /. p], N[mV /. p], \
+ScientificForm[N[exact], 6],\n     Sequence @@ (ScientificForm[doubleWidthV0[p, #]/exact - 1, 1] & /@ \
+{\"closed\", \"series\", \"C\"})}], {p, precisionPointsV0}];\nGrid[Prepend[precisionTableV0, {\"mi\", \"me\", \
+\"mV\", \"\[CapitalGamma] (40 digits)\", \"closed form\", \"moment series\", \"combined\"}], Frame -> All]", \
+"Input"], 
   Cell["4. Decays to three neutral leptons: N \[RightArrow] N N N", "Section"], 
   Cell[TextData[{"We now turn to the case where all final states are neutral leptons, ", 
      Cell[BoxData[FormBox[RowBox[{SubscriptBox["N", "1"], " ", "\[RightArrow]", " ", SubscriptBox["N", "a"], 
@@ -1272,8 +1377,8 @@ StringReplace[toPy[expr], (WordBoundary ~~ # ~~ WordBoundary -> \"v.\" <> #) & /
 \"Tih\", \"Cv\", \"Ca\", \"Dv\", \"Da\", \"Ds\", \"Dp\", \"CC1\", \"CC2\", \"gW\", \"eQED\", \"MZBOSON\", \
 \"MZPRIME\", \"MSCALAR\", \"MW\"}]], termsDecay[type]], {type, {\"dirac\", \"majorana\"}}]], \"\"] <> \
 \"\\n\", \"Text\"];\nFileNames[\"decay_*\", outDir]", "Input"], Cell["We also write the results of Section \
-3.5 as plain text, with the Lagrangian, the assumptions, expressions in a syntax that C, C++, Python, and \
-Fortran accept, and a C template: TotalWidth_Ni_Njee.dat, TotalWidth_Ni_NjV.dat, and TotalWidth_V_ee.dat.", 
+3.5 and 3.6 as plain text, with the Lagrangian, the assumptions, expressions in a syntax that C, C++, Python, and \
+Fortran accept, and a C template: TotalWidth_Ni_Njee.dat, TotalWidth_Ni_Njee_mj0.dat (the case mj = 0 alone), TotalWidth_Ni_NjV.dat, and TotalWidth_V_ee.dat.", 
    "Text"], Cell["(* plain-text export of Section 3.5: expressions in a syntax that C, C++, Python, and \
 Fortran accept (sqrt, pow, products for integer powers) *)\ntoCode[x_Integer] := If[x < 0, \"(\" <> \
 ToString[x] <> \")\", ToString[x]];\ntoCode[x_Rational] := \"(\" <> ToString[Numerator[x]] <> \".0/\" <> \
@@ -1329,18 +1434,46 @@ if (a <= c) return 0.0;\",\n   \"  if (p->mV*p->mV <= a) return -1.0;\",\n   \" 
 p1/pp;\",\n   \"    } while (fabs(z - z1) > 1e-15);\",\n   \"    w = 2/((1 - z*z)*pp*pp);\",\n   \"    theta \
 = pi*(z + 1)/2;\",\n   \"    t = (a + c)/2 - (a - c)/2*cos(theta);\",\n   \"    sum += w*(pi/2)*(a - \
 c)/2*sin(theta)*hnl_dgamma_dt(t, p);\",\n   \"  }\",\n   \"  return sum;\",\n   \"}\",\n   \"\",\n   \"/* \
-Squared matrix element, summed over the final spins, for N_i of helicity h = +1 or -1.\",\n   \"   h = 0 \
-gives the average over the two helicities.\",\n   \"   Inputs, in the rest frame of N_i: k3 = three-momentum \
-of the e+, k4 = three-momentum of N_j\",\n   \"   (the e- has -k3 - k4), and nhat = unit vector along the \
-spin quantization axis. For helicity states,\",\n   \"   nhat is the direction of flight of N_i in the frame \
-where its helicity is defined.\",\n   \"   The fully differential width is dGamma = |M|^2 dPhi_3/(2 mi), and \
-d2Gamma/dt du = |M|^2(h = 0)/(256 pi^3 mi^3).\",\n   \"   Event generation: draw e-, e+, N_j from flat \
-three-body phase space in the rest frame of N_i, weight\",\n   \"   each event by hnl_msq, and boost along \
-nhat.\",\n   \"   Dirac antiparticle: by CP, it decays as the particle of opposite helicity with e+ and e- \
-exchanged. */\",\n   \"double hnl_msq(const double k3[3], const double k4[3], const double nhat[3], int h, \
-const hnl_vdecay *p)\",\n   \"{\",\n   \"  double mi = p->mi, mj = p->mj, me = p->me, mV = p->mV;\",\n   \"  \
-double g2 = p->g2, reg2 = p->reg2, img2 = p->img2, gV = p->gV, gA = p->gA;\",\n   \"  double E3 = sqrt(me*me \
-+ k3[0]*k3[0] + k3[1]*k3[1] + k3[2]*k3[2]);\",\n   \"  double E4 = sqrt(mj*mj + k4[0]*k4[0] + k4[1]*k4[1] + \
+Total width [GeV] for a massless daughter, mj = 0 (p->mj is not used): moment series of Section 11b\",\n   \" \
+  for r = mi^2/mV^2 <= 0.98, closed form of Section 11a above. Accurate to 1e-12 or better at the points\",\n \
+  \"   of Section 11c. Returns -1 if the vector can be on shell. */\",\n   \"double hnl_width_mj0(const \
+hnl_vdecay *p)\",\n   \"{\",\n   \"  const double pi = 3.14159265358979323846;\",\n   \"  double mi = p->mi, \
+me = p->me, mV = p->mV, gV = p->gV, gA = p->gA;\",\n   \"  double x = 4*me*me/(mi*mi), r = mi*mi/(mV*mV), \
+beta, L, dirac;\",\n   \"  if (x >= 1) return 0.0;\",\n   \"  if (r >= 1) return -1.0;\",\n   \"  beta = \
+sqrt(1 - x);\",\n   \"  if (r > 0.98) {\",\n   \"    if (x == 0) {\",\n   \"      dirac = p->g2*(gV*gV + \
+gA*gA)*mV*mV*mV*mV*(6*r - 3*r*r - r*r*r + 6*(1 - r)*log(1 - r))/(384*pi*pi*pi*mi*mi*mi);\",\n   \"    } else \
+{\",\n   \"      double a = mi*mi, c = 4*me*me, mV2 = mV*mV, betaV = sqrt(1 - x*r), LV, JNV, JNA;\",\n   \"   \
+   L = log((1 + beta)*(1 + beta)/x);\",\n   \"      LV = log((betaV + beta)*(betaV + beta)/(x*(1 - r)));\",\n \
+  \"      JNV = @NV_beta@*beta + @NV_L@*L + @NV_LV@*LV/betaV;\",\n   \"      JNA = @NA_beta@*beta + @NA_L@*L \
++ @NA_LV@*LV/betaV;\",\n   \"      dirac = p->g2*(gV*gV*JNV + \
+gA*gA*JNA)/(384*pi*pi*pi*mi*mi*mi*mV2*mV2);\",\n   \"    }\",\n   \"  } else {\",\n   \"    /* iota[j] = \
+iota_{j+k-2} at step k */\",\n   \"    double iota[5], cf[5], sum = 0.0, rk = 1.0, term;\",\n   \"    int j, \
+k, m;\",\n   \"    if (x == 0) { iota[0] = 0.0; iota[1] = 1.0; }\",\n   \"    else if (beta < 0.5) {\",\n   \
+\"      double bp = beta*beta*beta;\",\n   \"      iota[0] = iota[1] = 0.0;\",\n   \"      for (m = 1; bp > \
+1e-17*beta*beta*beta; m++, bp *= beta*beta) {\",\n   \"        iota[0] += 2*bp/(2*m + 1);\",\n   \"        \
+iota[1] += 2*bp/((2*m - 1)*(2*m + 1));\",\n   \"      }\",\n   \"    } else {\",\n   \"      L = log((1 + \
+beta)*(1 + beta)/x);\",\n   \"      iota[0] = L - 2*beta;\",\n   \"      iota[1] = beta - x*L/2;\",\n   \"    \
+}\",\n   \"    for (j = 2; j < 5; j++) iota[j] = (beta*beta*beta + (j - 1.5)*x*iota[j - 1])/j;\",\n   \"    \
+cf[0] = gV*gV*(@PV0@) + gA*gA*(@PA0@);\",\n   \"    cf[1] = gV*gV*(@PV1@) + gA*gA*(@PA1@);\",\n   \"    cf[2] \
+= gV*gV*(@PV2@) + gA*gA*(@PA2@);\",\n   \"    cf[3] = gV*gV*(@PV3@) + gA*gA*(@PA3@);\",\n   \"    cf[4] = \
+gV*gV*(@PV4@) + gA*gA*(@PA4@);\",\n   \"    for (k = 0; k < 100000; k++) {\",\n   \"      term = (k + \
+1)*rk*(cf[0]*iota[0] + cf[1]*iota[1] + cf[2]*iota[2] + cf[3]*iota[3] + cf[4]*iota[4]);\",\n   \"      sum += \
+term;\",\n   \"      if (fabs(term) <= 1e-17*(1 - r)*fabs(sum)) break;\",\n   \"      for (j = 0; j < 4; j++) \
+iota[j] = iota[j + 1];\",\n   \"      iota[4] = (beta*beta*beta + (k + 3.5)*x*iota[3])/(k + 5);\",\n   \"     \
+ rk *= r;\",\n   \"    }\",\n   \"    dirac = p->g2*mi*mi*mi*mi*mi*sum/(384*pi*pi*pi*mV*mV*mV*mV);\",\n   \"  \
+}\",\n   \"  return p->majorana ? 2*dirac : dirac;\",\n   \"}\",\n   \"\",\n   \"/* Squared matrix element, \
+summed over the final spins, for N_i of helicity h = +1 or -1.\",\n   \"   h = 0 gives the average over the \
+two helicities.\",\n   \"   Inputs, in the rest frame of N_i: k3 = three-momentum of the e+, k4 = \
+three-momentum of N_j\",\n   \"   (the e- has -k3 - k4), and nhat = unit vector along the spin quantization \
+axis. For helicity states,\",\n   \"   nhat is the direction of flight of N_i in the frame where its helicity \
+is defined.\",\n   \"   The fully differential width is dGamma = |M|^2 dPhi_3/(2 mi), and d2Gamma/dt du = \
+|M|^2(h = 0)/(256 pi^3 mi^3).\",\n   \"   Event generation: draw e-, e+, N_j from flat three-body phase space \
+in the rest frame of N_i, weight\",\n   \"   each event by hnl_msq, and boost along nhat.\",\n   \"   Dirac \
+antiparticle: by CP, it decays as the particle of opposite helicity with e+ and e- exchanged. */\",\n   \
+\"double hnl_msq(const double k3[3], const double k4[3], const double nhat[3], int h, const hnl_vdecay \
+*p)\",\n   \"{\",\n   \"  double mi = p->mi, mj = p->mj, me = p->me, mV = p->mV;\",\n   \"  double g2 = \
+p->g2, reg2 = p->reg2, img2 = p->img2, gV = p->gV, gA = p->gA;\",\n   \"  double E3 = sqrt(me*me + \
+k3[0]*k3[0] + k3[1]*k3[1] + k3[2]*k3[2]);\",\n   \"  double E4 = sqrt(mj*mj + k4[0]*k4[0] + k4[1]*k4[1] + \
 k4[2]*k4[2]);\",\n   \"  double t = mi*mi + mj*mj - 2*mi*E4; /* (p_e- + p_e+)^2 */\",\n   \"  double u = \
 mi*mi + me*me - 2*mi*E3; /* (p_e- + p_Nj)^2 */\",\n   \"  double sk3 = -(nhat[0]*k3[0] + nhat[1]*k3[1] + \
 nhat[2]*k3[2]);\",\n   \"  double sk4 = -(nhat[0]*k4[0] + nhat[1]*k4[1] + nhat[2]*k4[2]);\",\n   \"  double \
@@ -1374,8 +1507,53 @@ testPoint;\nmsqTestMomenta = With[{ul = uLimits /. massesV /. testPoint /. t -> 
 /. testPoint, 1/5, ul[[1]] + 7/10 (ul[[2]] - ul[[1]]), 7/10, 19/10]];\nmsqTest[type_, hh_] := msqPolV[type] \
 /. testPoint /. {img2 -> img2Test, h -> hh, t -> 1/5, u -> (mi^2 + me^2 - 2 mi msqTestMomenta[[2, 1]] /. \
 testPoint),\n    sk3 -> -msqTestMomenta[[2, 4]], sk4 -> -msqTestMomenta[[3, 4]], epsS -> -(mi /. testPoint) \
-Cross[msqTestMomenta[[2, 2 ;; 4]], msqTestMomenta[[3, 2 ;; 4]]][[3]]};\n\n(* N_i -> N_j e+ e- \
-*)\nModule[{coefLines, ell, tableLines},\n coefLines = Flatten[KeyValueMap[Function[{x, co}, \
+Cross[msqTestMomenta[[2, 2 ;; 4]], msqTestMomenta[[3, 2 ;; 4]]][[3]]};\n\n(* special case mj = 0: Section 11 \
+of TotalWidth_Ni_Njee.dat *)\nsciZ[x_] := If[x == 0, \"0\", sci[x]];\nspecialCaseLines = Module[{p = \
+pointsV0[[1]], x0, r0, b, bV},\n   {x0, r0} = {4 me^2/mi^2, mi^2/mV^2} /. p; b = Sqrt[1 - x0]; bV = Sqrt[1 - \
+x0 r0];\n   {\"11. SPECIAL CASE mj = 0: ELEMENTARY CLOSED FORM\", \"\",\n    \"   For a massless daughter, b \
+= a and the integral of Section 5 is elementary. MV and MA are proportional to\",\n    \"   a - b, i.e., to \
+mi*mj, and vanish: Gamma_majorana = 2*Gamma_dirac, with no dependence on reg2.\",\n    \"   The assumptions \
+of Section 2 hold with mj = 0: mV > mi and mi > 2 me.\", \"\",\n    \"   x     = c/a = 4*me*me/(mi*mi)\",\n   \
+ \"   r     = a/mV2 = mi*mi/(mV*mV)\",\n    \"   beta  = sqrt(1 - x)          velocity of the e+ and e- in \
+the rest frame of the pair at t = a\",\n    \"   betaV = sqrt(1 - x*r)\",\n    \"   L     = log((1 + beta)/(1 \
+- beta))       = log((1 + beta)*(1 + beta)/x)\",\n    \"   LV    = log((betaV + beta)/(betaV - beta)) = \
+log((betaV + beta)*(betaV + beta)/(x*(1 - r)))\",\n    \"   Evaluate L and LV with the second forms, which \
+avoid the cancellations in 1 - beta and betaV - beta.\", \"\",\n    \"   11a. Closed form\", \"\",\n    \"   \
+Gamma_dirac = g2*(gV*gV*J_NV + gA*gA*J_NA)/(384*pi*pi*pi*mi*mi*mi*mV2*mV2)\",\n    \"   J_X = X_beta*beta + \
+X_L*L + X_LV*LV/betaV      for X = NV, NA\", \"\",\n    Flatten[KeyValueMap[Function[{x, co}, \
+KeyValueMap[Function[{f, expr}, \"   \" <> x <> \"_\" <> f <> \" = \" <> toCode[expr]], co]], \
+coefficientsV0]], \"\",\n    \"   For me = 0 (x = 0), J_NV = J_NA = mV2^4*(6 r - 3 r^2 - r^3 + 6 (1 - r) \
+log(1 - r)), so that\",\n    \"   Gamma_dirac = g2*(gV*gV + gA*gA)*mV2*mV2*(6*r - 3*r*r - r*r*r + 6*(1 - \
+r)*log(1 - r))/(384*pi*pi*pi*mi*mi*mi).\",\n    \"   For mV >> mi it tends to g2*(gV*gV + gA*gA)*pow(mi, \
+5)/(768*pi*pi*pi*pow(mV, 4)). With gV = gA = 1/2 and\",\n    \"   g/mV^2 = 2*sqrt(2)*G_F, this is the muon \
+decay width G_F^2 mi^5/(192 pi^3).\", \"\",\n    \"   In double precision the closed form loses accuracy \
+through cancellations among its terms when mV >> mi\",\n    \"   (about 1e-7 at r = 0.01, total loss at r = \
+1e-4) and near threshold, beta -> 0 (Section 11c).\", \"\",\n    \"   11b. Moment series, recommended for r \
+<= 0.98\", \"\",\n    \"   Expanding 1/(mV2 - t)^2 in powers of t/mV2, with tau = t/a,\",\n    \"   \
+Gamma_dirac = g2*pow(mi, 5)/(384*pi*pi*pi*pow(mV, 4)) * Sum_{k >= 0} (k + 1)*pow(r, k)\",\n    \"             \
+    * Sum_{j = 0}^{4} (gV*gV*pV_j + gA*gA*pA_j)*iota_{j + k - 2},\",\n    Table[\"   pV_\" <> ToString[j] <> \
+\" = \" <> toCode[momentCoefficientsV0[\"NV\"][[j + 1]]], {j, 0, 4}],\n    Table[\"   pA_\" <> ToString[j] <> \
+\" = \" <> toCode[momentCoefficientsV0[\"NA\"][[j + 1]]], {j, 0, 4}],\n    \"   where iota_n = Integral_x^1 \
+dtau pow(tau, n)*sqrt(tau*(tau - x)) follows from\",\n    \"     iota_n = (beta*beta*beta + (n + \
+0.5)*x*iota_{n-1})/(n + 2)      for n >= 0,\",\n    \"     iota_{-2} = L - 2*beta,  iota_{-1} = beta - \
+x*L/2.\",\n    \"   For beta < 1/2 these starting values cancel. Use instead the convergent series\",\n    \" \
+    iota_{-2} = 2*Sum_{m >= 1} pow(beta, 2m + 1)/(2m + 1),  iota_{-1} = 2*Sum_{m >= 1} pow(beta, 2m + 1)/((2m \
+- 1)*(2m + 1)).\",\n    \"   For me = 0, iota_{-2} drops out (pV_0 = pA_0 = 0) and iota_{-1} = 1.\",\n    \"  \
+ The recursion adds positive terms and is stable. The series converges as k*r^k: stop when a term falls\",\n  \
+  \"   below 1e-17*(1 - r) times the sum, which takes about 50 terms at r = 0.5 and 1500 at r = 0.98.\", \
+\"\",\n    \"   11c. Accuracy in double precision (Dirac, g2 = 1, gV = 1, gA = 0.3)\", \"\",\n    \"   \
+Relative error with respect to a 40-digit evaluation. hnl_width_mj0 (Section 12) uses the series for\",\n    \
+\"   r <= 0.98 and the closed form above.\", \"\",\n    \"   \" <> StringRiffle[StringPadRight[#, 11] & /@ \
+{\"mi\", \"me\", \"mV\"}, \"\"] <> StringPadRight[\"Gamma [GeV]\", 16] <> StringPadRight[\"11a\", 12] <> \
+StringPadRight[\"11b\", 12] <> \"hnl_width_mj0\",\n    (\"   \" <> \
+StringJoin[StringPadRight[ToString[CForm[#]], 11] & /@ #[[1 ;; 3]]] <> StringPadRight[sci[#[[4, 1]]], 16] \
+<>\n        StringPadRight[sciZ[#[[5, 1]]], 12] <> StringPadRight[sciZ[#[[6, 1]]], 12] <> sciZ[#[[7, 1]]]) & \
+/@ precisionTableV0, \"\",\n    \"   11d. Test point\", \"\",\n    \"   mi = 1.0, mj = 0, me = 0.05, mV = \
+1.7, g2 = 1.3, gV = 0.7, gA = 0.2 (reg2 does not enter)\", \"\",\n    \"   beta = \" <> num12[b] <> \",  \
+betaV = \" <> num12[bV] <> \",  L = \" <> num12[Log[(1 + b)/(1 - b)]] <> \",  LV = \" <> num12[Log[(bV + \
+b)/(bV - b)]],\n    \"   Gamma_dirac    = \" <> num12[evalGammaVll3m0[\"dirac\", p, 30]] <> \" GeV\",\n    \" \
+  Gamma_majorana = \" <> num12[evalGammaVll3m0[\"majorana\", p, 30]] <> \" GeV\", \"\"}];\n\n(* N_i -> N_j e+ \
+e- *)\nModule[{coefLines, ell, tableLines},\n coefLines = Flatten[KeyValueMap[Function[{x, co}, \
 KeyValueMap[Function[{f, expr}, \"   \" <> x <> \"_\" <> f <> \" = \" <> toCode[expr]], co]], \
 coefficientsV]];\n ell = {km2, al2, nV} /. (ellArgs /. fromRoots /. testPoint);\n tableLines = (\"   \" <> \
 StringJoin[StringPadRight[ToString[CForm[#]], 10] & /@ #[[1 ;; 4]]] <> StringPadRight[sci[#[[5, 1]]], 16] <> \
@@ -1418,45 +1596,50 @@ NA, MV, MA\", \"\",\n   \"   Gamma_dirac    = pref*g2*(gV*gV*S_NV + gA*gA*S_NA)\
 \"\",\n   \"   The closed form is exact. In double precision it loses accuracy through cancellations among \
 its terms\",\n   \"   when mV >> mi, when mi - mj << mi, and when mj -> 0 (Section 8). The coefficients are \
 also singular,\",\n   \"   with a finite sum, at mV = mi + mj. Use it as a check of the quadrature, or in \
-extended precision.\", \"\",\n   \"8. ACCURACY IN DOUBLE PRECISION (Dirac, g2 = 1, gV = 1, gA = 0.3)\", \
-\"\",\n   \"   Relative error with respect to a 40-digit evaluation.\", \"\",\n   \"   \" <> \
-StringRiffle[StringPadRight[#, 10] & /@ {\"mi\", \"mj\", \"me\", \"mV\"}, \"\"] <> StringPadRight[\"Gamma \
-[GeV]\", 16] <> StringPadRight[\"Section 7\", 12] <> \"Section 6, 64 points\",\n   tableLines, \"\",\n   \"9. \
-TEST POINT\", \"\", testPointText, \"\",\n   \"   k2 = \" <> num12[ell[[1]]] <> \",  al2 = \" <> \
-num12[ell[[2]]] <> \",  nV = \" <> num12[ell[[3]]],\n   \"   K = \" <> num12[EllipticK[ell[[1]]]] <> \",  E = \
-\" <> num12[EllipticE[ell[[1]]]] <> \",  PiA = \" <> num12[EllipticPi[ell[[2]], ell[[1]]]] <> \",  PiV = \" \
-<> num12[EllipticPi[ell[[3]], ell[[1]]]],\n   \"   dGamma/dt at t = 0.2:  dirac \" <> num12[Sqrt[lamV (1 - 4 \
-me^2/t)] spectrumV[\"dirac\"] /. testPoint /. t -> 1/5] <> \",  majorana \" <> num12[Sqrt[lamV (1 - 4 \
-me^2/t)] spectrumV[\"majorana\"] /. testPoint /. t -> 1/5] <> \"  [1/GeV]\",\n   \"   Gamma_dirac    = \" <> \
-num12[evalGammaVll3[\"dirac\", testPoint, 30]] <> \" GeV\",\n   \"   Gamma_majorana = \" <> \
-num12[evalGammaVll3[\"majorana\", testPoint, 30]] <> \" GeV\", \"\",\n   \"10. EVENT GENERATION AND \
-HELICITY\", \"\",\n   \"   The spectrum of Section 5 fixes the lifetime and the distribution of m_ee only. It \
-is not enough to generate\",\n   \"   events: the sharing of energy between the e+ and the e-, and the \
-orientation of the decay with respect to\",\n   \"   the spin of N_i, need the squared matrix element \
-|M|^2(t, u, sk3, sk4, epsS, h), with\",\n   \"     t = (p_e- + p_e+)^2,  u = (p_e- + p_Nj)^2,\",\n   \"     \
-sk3 = s.p_e+,  sk4 = s.p_Nj  (s = spin four-vector of N_i; -nhat.k in its rest frame),\",\n   \"     epsS = \
--mi nhat.(k_e+ x k_Nj) in the rest frame of N_i  (T-odd),\",\n   \"   and h = +1 or -1 the helicity of N_i. \
-The function hnl_msq of Section 11 evaluates it.\", \"\",\n   \"   - The total width and the spectrum in t do \
-not depend on h.\",\n   \"   - Dirac: |M|^2 depends on h. The angular distribution of the e+ e- pair with \
-respect to the direction of\",\n   \"     flight of N_i, and therefore the laboratory energies and angles, \
-depend on the helicity.\",\n   \"   - Majorana: |M|^2 depends on h only through terms proportional to gV*gA, \
-which are odd under the exchange\",\n   \"     of e+ and e-. For a pure vector (gA = 0) or pure axial (gV = \
-0) lepton coupling there is no dependence on h.\",\n   \"   - The helicity is that of the production process. \
-In upscattering nu A -> N A, it is defined in the\",\n   \"     center-of-mass frame of the scattering (see \
-the DarkNews README).\", \"\",\n   \"   Test values of |M|^2 at the test point of Section 9 with img2 = \" <> \
-num12[img2Test] <> \", nhat = (0, 0, 1),\",\n   \"   k3 = (\" <> StringRiffle[num12 /@ msqTestMomenta[[2, 2 \
-;; 4]], \", \"] <> \") and k4 = (\" <> StringRiffle[num12 /@ msqTestMomenta[[3, 2 ;; 4]], \", \"] <> \") \
-GeV:\",\n   Table[\"     \" <> StringPadRight[type, 9] <> \" h = \" <> StringPadLeft[ToString[hh], 2] <> \":  \
-\" <> num12[msqTest[type, hh]], {type, {\"dirac\", \"majorana\"}}, {hh, {-1, 0, 1}}], \"\",\n   \"11. C \
-TEMPLATE\", \"\",\n   \"   C99, no external library. hnl_dgamma_dt is Section 5, hnl_width is Section 6, and \
-hnl_msq is Section 10.\", \"\",\n   fillC[cThree, Join[\n     (\"@\" <> #1 <> \"@\" -> toCode[#2]) & @@@ \
+extended precision.\",\n   \"   For mj = 0 the width is elementary (Section 11).\", \"\",\n   \"8. ACCURACY \
+IN DOUBLE PRECISION (Dirac, g2 = 1, gV = 1, gA = 0.3)\", \"\",\n   \"   Relative error with respect to a \
+40-digit evaluation.\", \"\",\n   \"   \" <> StringRiffle[StringPadRight[#, 10] & /@ {\"mi\", \"mj\", \"me\", \
+\"mV\"}, \"\"] <> StringPadRight[\"Gamma [GeV]\", 16] <> StringPadRight[\"Section 7\", 12] <> \"Section 6, 64 \
+points\",\n   tableLines, \"\",\n   \"9. TEST POINT\", \"\", testPointText, \"\",\n   \"   k2 = \" <> \
+num12[ell[[1]]] <> \",  al2 = \" <> num12[ell[[2]]] <> \",  nV = \" <> num12[ell[[3]]],\n   \"   K = \" <> \
+num12[EllipticK[ell[[1]]]] <> \",  E = \" <> num12[EllipticE[ell[[1]]]] <> \",  PiA = \" <> \
+num12[EllipticPi[ell[[2]], ell[[1]]]] <> \",  PiV = \" <> num12[EllipticPi[ell[[3]], ell[[1]]]],\n   \"   \
+dGamma/dt at t = 0.2:  dirac \" <> num12[Sqrt[lamV (1 - 4 me^2/t)] spectrumV[\"dirac\"] /. testPoint /. t -> \
+1/5] <> \",  majorana \" <> num12[Sqrt[lamV (1 - 4 me^2/t)] spectrumV[\"majorana\"] /. testPoint /. t -> 1/5] \
+<> \"  [1/GeV]\",\n   \"   Gamma_dirac    = \" <> num12[evalGammaVll3[\"dirac\", testPoint, 30]] <> \" \
+GeV\",\n   \"   Gamma_majorana = \" <> num12[evalGammaVll3[\"majorana\", testPoint, 30]] <> \" GeV\", \"\",\n \
+  \"10. EVENT GENERATION AND HELICITY\", \"\",\n   \"   The spectrum of Section 5 fixes the lifetime and the \
+distribution of m_ee only. It is not enough to generate\",\n   \"   events: the sharing of energy between the \
+e+ and the e-, and the orientation of the decay with respect to\",\n   \"   the spin of N_i, need the squared \
+matrix element |M|^2(t, u, sk3, sk4, epsS, h), with\",\n   \"     t = (p_e- + p_e+)^2,  u = (p_e- + \
+p_Nj)^2,\",\n   \"     sk3 = s.p_e+,  sk4 = s.p_Nj  (s = spin four-vector of N_i; -nhat.k in its rest \
+frame),\",\n   \"     epsS = -mi nhat.(k_e+ x k_Nj) in the rest frame of N_i  (T-odd),\",\n   \"   and h = +1 \
+or -1 the helicity of N_i. The function hnl_msq of Section 12 evaluates it.\", \"\",\n   \"   - The total \
+width and the spectrum in t do not depend on h.\",\n   \"   - Dirac: |M|^2 depends on h. The angular \
+distribution of the e+ e- pair with respect to the direction of\",\n   \"     flight of N_i, and therefore \
+the laboratory energies and angles, depend on the helicity.\",\n   \"   - Majorana: |M|^2 depends on h only \
+through terms proportional to gV*gA, which are odd under the exchange\",\n   \"     of e+ and e-. For a pure \
+vector (gA = 0) or pure axial (gV = 0) lepton coupling there is no dependence on h.\",\n   \"   - The \
+helicity is that of the production process. In upscattering nu A -> N A, it is defined in the\",\n   \"     \
+center-of-mass frame of the scattering (see the DarkNews README).\", \"\",\n   \"   Test values of |M|^2 at \
+the test point of Section 9 with img2 = \" <> num12[img2Test] <> \", nhat = (0, 0, 1),\",\n   \"   k3 = (\" \
+<> StringRiffle[num12 /@ msqTestMomenta[[2, 2 ;; 4]], \", \"] <> \") and k4 = (\" <> StringRiffle[num12 /@ \
+msqTestMomenta[[3, 2 ;; 4]], \", \"] <> \") GeV:\",\n   Table[\"     \" <> StringPadRight[type, 9] <> \" h = \
+\" <> StringPadLeft[ToString[hh], 2] <> \":  \" <> num12[msqTest[type, hh]], {type, {\"dirac\", \
+\"majorana\"}}, {hh, {-1, 0, 1}}], \"\",\n   specialCaseLines,\n   \"12. C TEMPLATE\", \"\",\n   \"   C99, no \
+external library. hnl_dgamma_dt is Section 5, hnl_width is Section 6, hnl_width_mj0 is Section 11,\",\n   \"  \
+ and hnl_msq is Section 10.\", \"\",\n   fillC[cThree, Join[\n     (\"@\" <> #1 <> \"@\" -> toCode[#2]) & @@@ \
 Normal[structuresV],\n     {\"@D_VV@\" -> toCode[polarizedV[\"dirac\"][\"g2_VV\"]], \"@D_AA@\" -> \
 toCode[polarizedV[\"dirac\"][\"g2_AA\"]], \"@D_VA@\" -> toCode[polarizedV[\"dirac\"][\"g2_VA\"]],\n      \
 \"@M_VV@\" -> toCode[polarizedV[\"majorana\"][\"g2_VV\"]], \"@M_AA@\" -> \
 toCode[polarizedV[\"majorana\"][\"g2_AA\"]], \"@M_VA@\" -> toCode[polarizedV[\"majorana\"][\"g2_VA\"]],\n     \
  \"@R_VV@\" -> toCode[polarizedV[\"majorana\"][\"reg2_VV\"]], \"@R_AA@\" -> \
 toCode[polarizedV[\"majorana\"][\"reg2_AA\"]], \"@R_VA@\" -> toCode[polarizedV[\"majorana\"][\"reg2_VA\"]],\n \
-     \"@I_VA@\" -> toCode[polarizedV[\"majorana\"][\"img2_VA\"]]}]]}]];\n\n(* V -> e+ e- \
+     \"@I_VA@\" -> toCode[polarizedV[\"majorana\"][\"img2_VA\"]]},\n     Flatten[KeyValueMap[Function[{x, \
+co}, KeyValueMap[Function[{f, expr}, \"@\" <> x <> \"_\" <> f <> \"@\" -> \"(\" <> toCode[expr] <> \")\"], \
+co]], coefficientsV0]],\n     Flatten[Table[{\"@PV\" <> ToString[j] <> \"@\" -> \
+toCode[momentCoefficientsV0[\"NV\"][[j + 1]]], \"@PA\" <> ToString[j] <> \"@\" -> \
+toCode[momentCoefficientsV0[\"NA\"][[j + 1]]]}, {j, 0, 4}]]]]}]];\n\n(* V -> e+ e- \
 *)\nwriteText[\"TotalWidth_V_ee.dat\", {\n   rule, \"Total width of V -> e+ e-\", \"Generated by \
 mathematica/DecayRates.nb (Sections 2.6 and 3.5). Do not edit by hand.\", rule, \"\",\n   \"1. LAGRANGIAN\", \
 \"\", \"   L = V_mu ebar gamma^mu (gV - gA gamma5) e\", \"\",\n   \"   V is a massive vector of mass mV. \
@@ -1493,5 +1676,72 @@ total width does not depend on the helicity h of N_i. The angular distribution o
 Dirac HNL, and is flat for a Majorana HNL. The function hnl_dgamma_dcos_Ni_NjV below gives it.\",\n   \"   \
 The subsequent decay V -> e+ e- depends on the polarization of V, which is not treated here.\", \"\",\n   \
 \"7. C TEMPLATE\", \"\",\n   fillC[cNjV, {\"@LAM@\" -> toCode[lam2], \"@DIRAC@\" -> toCode[d], \"@EXTRA@\" -> \
-toCode[m], \"@DCOS@\" -> toCode[dcos]}]}]];\nFileNames[\"TotalWidth_*\", outDir]", "Input"]}, 
+toCode[m], \"@DCOS@\" -> toCode[dcos]}]}]];\n(* N_i -> N_j e+ e- with mj = 0: a short, self-contained file \
+*)\nModule[{toSym = {bet -> beta, LL -> L, betV -> betaV}, jv, ja, pt1, pt2, cMj0},\n jv = \
+toCode[Collect[bracketV0[\"NV\"], {bet, LL, LV}, Factor] /. toSym];\n ja = toCode[Collect[bracketV0[\"NA\"], \
+{bet, LL, LV}, Factor] /. toSym];\n pt1 = {mi -> 1, me -> 1/20, mV -> 17/10, g2 -> 13/10, gV -> 7/10, gA -> \
+1/5};\n pt2 = {mi -> 1, me -> 511/1000000, mV -> 91, g2 -> 13/10, gV -> 7/10, gA -> 1/5};\n cMj0 = {\"/* \
+BEGIN C TEMPLATE */\",\n   \"#include <math.h>\",\n   \"\",\n   \"/* Width of N_i -> N_j e+ e- [GeV] for mj = \
+0. majorana = 0 for Dirac, 1 for Majorana.\",\n   \"   Returns 0 below threshold and -1 if the vector can be \
+on shell (mV <= mi). */\",\n   \"double hnl_width_Ni_Njee_mj0(double mi, double me, double mV, double g2, \
+double gV, double gA, int majorana)\",\n   \"{\",\n   \"  const double pi = 3.14159265358979323846;\",\n   \" \
+ double x = 4*me*me/(mi*mi), r = mi*mi/(mV*mV), beta, L, dirac;\",\n   \"  if (x >= 1) return 0.0;\",\n   \"  \
+if (r >= 1) return -1.0;\",\n   \"  beta = sqrt(1 - x);\",\n   \"  if (r > 0.98 && x == 0) {\",\n   \"    \
+dirac = g2*(gV*gV + gA*gA)*mV*mV*mV*mV*(6*r - 3*r*r - r*r*r + 6*(1 - r)*log(1 - \
+r))/(384*pi*pi*pi*mi*mi*mi);\",\n   \"  } else if (r > 0.98) {\",\n   \"    /* closed form, Section 3 */\",\n \
+  \"    double a = mi*mi, c = 4*me*me, mV2 = mV*mV, betaV = sqrt(1 - x*r), LV, JV, JA;\",\n   \"    L = \
+log((1 + beta)*(1 + beta)/x);\",\n   \"    LV = log((betaV + beta)*(betaV + beta)/(x*(1 - r)));\",\n   \"    \
+JV = @JV@;\",\n   \"    JA = @JA@;\",\n   \"    dirac = g2*(gV*gV*JV + \
+gA*gA*JA)/(384*pi*pi*pi*mi*mi*mi*mV2*mV2);\",\n   \"  } else {\",\n   \"    /* the same width as a series in \
+r, Section 4: iota[j] = iota_{j+k-2} at step k */\",\n   \"    double iota[5], cf[5], sum = 0.0, rk = 1.0, \
+term;\",\n   \"    int j, k, m;\",\n   \"    if (x == 0) { iota[0] = 0.0; iota[1] = 1.0; }\",\n   \"    else \
+if (beta < 0.5) {\",\n   \"      double bp = beta*beta*beta;\",\n   \"      iota[0] = iota[1] = 0.0;\",\n   \
+\"      for (m = 1; bp > 1e-17*beta*beta*beta; m++, bp *= beta*beta) {\",\n   \"        iota[0] += 2*bp/(2*m \
++ 1);\",\n   \"        iota[1] += 2*bp/((2*m - 1)*(2*m + 1));\",\n   \"      }\",\n   \"    } else {\",\n   \
+\"      L = log((1 + beta)*(1 + beta)/x);\",\n   \"      iota[0] = L - 2*beta;\",\n   \"      iota[1] = beta \
+- x*L/2;\",\n   \"    }\",\n   \"    for (j = 2; j < 5; j++) iota[j] = (beta*beta*beta + (j - 1.5)*x*iota[j - \
+1])/j;\",\n   \"    cf[0] = gV*gV*(@PV0@) + gA*gA*(@PA0@);\",\n   \"    cf[1] = gV*gV*(@PV1@) + \
+gA*gA*(@PA1@);\",\n   \"    cf[2] = gV*gV*(@PV2@) + gA*gA*(@PA2@);\",\n   \"    cf[3] = gV*gV*(@PV3@) + \
+gA*gA*(@PA3@);\",\n   \"    cf[4] = gV*gV*(@PV4@) + gA*gA*(@PA4@);\",\n   \"    for (k = 0; k < 100000; k++) \
+{\",\n   \"      term = (k + 1)*rk*(cf[0]*iota[0] + cf[1]*iota[1] + cf[2]*iota[2] + cf[3]*iota[3] + \
+cf[4]*iota[4]);\",\n   \"      sum += term;\",\n   \"      if (fabs(term) <= 1e-17*(1 - r)*fabs(sum)) \
+break;\",\n   \"      for (j = 0; j < 4; j++) iota[j] = iota[j + 1];\",\n   \"      iota[4] = (beta*beta*beta \
++ (k + 3.5)*x*iota[3])/(k + 5);\",\n   \"      rk *= r;\",\n   \"    }\",\n   \"    dirac = \
+g2*mi*mi*mi*mi*mi*sum/(384*pi*pi*pi*mV*mV*mV*mV);\",\n   \"  }\",\n   \"  return majorana ? 2*dirac : \
+dirac;\",\n   \"}\",\n   \"/* END C TEMPLATE */\"};\n writeText[\"TotalWidth_Ni_Njee_mj0.dat\", {\n   rule, \
+\"Total width of N_i -> N_j e+ e- through an off-shell vector V, for a massless N_j, Dirac and Majorana\",\n  \
+ \"Generated by mathematica/DecayRates.nb (Section 3.6). Do not edit by hand.\",\n   \"The case mj = 0 of \
+TotalWidth_Ni_Njee.dat, which also has the spectrum and the matrix element.\", rule, \"\",\n   \"1. \
+LAGRANGIAN AND ASSUMPTIONS\", \"\",\n   \"   L = V_mu [ g Nbar_j gamma^mu P_L N_i + h.c. ] + V_mu ebar \
+gamma^mu (gV - gA gamma5) e\", \"\",\n   \"   DarkNews names: g = d_ij (Dih), gV = deV (Dv), gA = deA \
+(Da).\",\n   \"   - Tree level, one vector exchange. V is off shell, mV > mi, with no width in its \
+propagator.\",\n   \"   - mj = 0 and mi > 2 me. The width is summed over final spins and does not depend on \
+the polarization of N_i.\",\n   \"   - Majorana: the width is twice the Dirac width and depends on g only \
+through |g|^2.\", \"\",\n   \"2. INPUTS\", \"\",\n   \"   mi, me, mV  masses of N_i, the charged lepton, and \
+the vector [GeV]\",\n   \"   g2          |g|^2\",\n   \"   gV, gA      vector and axial couplings of the \
+lepton\",\n   \"   Widths are in GeV. The lifetime is hbar/Gamma, with hbar = 6.582119569e-25 GeV s.\", \
+\"\",\n   \"3. RESULT\", \"\",\n   \"   a = mi*mi,  c = 4*me*me,  mV2 = mV*mV,  x = c/a,  r = a/mV2\",\n   \" \
+  beta  = sqrt(1 - x)\",\n   \"   betaV = sqrt(1 - x*r)\",\n   \"   L     = log((1 + beta)*(1 + beta)/x)      \
+            [= log((1 + beta)/(1 - beta))]\",\n   \"   LV    = log((betaV + beta)*(betaV + beta)/(x*(1 - r))) \
+ [= log((betaV + beta)/(betaV - beta))]\", \"\",\n   \"   Gamma_dirac    = g2*(gV*gV*JV + \
+gA*gA*JA)/(384*pi*pi*pi*mi*mi*mi*mV2*mV2)\",\n   \"   Gamma_majorana = 2*Gamma_dirac\", \"\",\n   \"   JV = \
+\" <> jv, \"\",\n   \"   JA = \" <> ja, \"\",\n   \"   For me = 0: JV = JA = mV2*mV2*mV2*mV2*(6*r - 3*r*r - \
+r*r*r + 6*(1 - r)*log(1 - r)).\",\n   \"   For mV >> mi and me = 0: Gamma_dirac = g2*(gV*gV + gA*gA)*pow(mi, \
+5)/(768*pi*pi*pi*pow(mV, 4)).\", \"\",\n   \"4. ACCURACY IN DOUBLE PRECISION\", \"\",\n   \"   The result is \
+exact, but its terms cancel when mV >> mi: the relative error is about 1e-12 for mV = 1.7 mi,\",\n   \"   \
+1e-6 for mV = 10 mi, and the result is meaningless for mV = 100 mi. It also degrades near threshold, mi -> 2 \
+me.\",\n   \"   The C function below therefore evaluates the same width as a series in r for r <= 0.98:\",\n  \
+ \"     Gamma_dirac = g2*pow(mi, 5)/(384*pi*pi*pi*pow(mV, 4)) * Sum_{k >= 0} (k + 1)*pow(r, k)\",\n   \"      \
+             * Sum_{j = 0}^{4} (gV*gV*pV_j + gA*gA*pA_j)*iota_{j + k - 2},\",\n   \"   with iota_n = \
+Integral_x^1 dtau pow(tau, n)*sqrt(tau*(tau - x)) from a stable recursion (TotalWidth_Ni_Njee.dat,\",\n   \"  \
+ Section 11b). It is accurate to 1e-12 or better for all inputs tested (TotalWidth_Ni_Njee.dat, Section \
+11c).\", \"\",\n   \"5. TEST POINTS\", \"\",\n   \"   mi = 1.0, me = 0.05, mV = 1.7, g2 = 1.3, gV = 0.7, gA = \
+0.2:\",\n   \"     Gamma_dirac = \" <> num12[evalGammaVll3m0[\"dirac\", pt1, 30]] <> \" GeV,  Gamma_majorana \
+= \" <> num12[evalGammaVll3m0[\"majorana\", pt1, 30]] <> \" GeV\",\n   \"   mi = 1.0, me = 0.000511, mV = 91, \
+g2 = 1.3, gV = 0.7, gA = 0.2:\",\n   \"     Gamma_dirac = \" <> num12[evalGammaVll3m0[\"dirac\", pt2, 40]] <> \
+\" GeV,  Gamma_majorana = \" <> num12[evalGammaVll3m0[\"majorana\", pt2, 40]] <> \" GeV\", \"\",\n   \"6. C \
+TEMPLATE\", \"\",\n   \"   C99, no external library.\", \"\",\n   fillC[cMj0, Join[{\"@JV@\" -> jv, \"@JA@\" \
+-> ja},\n     Flatten[Table[{\"@PV\" <> ToString[j] <> \"@\" -> toCode[momentCoefficientsV0[\"NV\"][[j + \
+1]]], \"@PA\" <> ToString[j] <> \"@\" -> toCode[momentCoefficientsV0[\"NA\"][[j + 1]]]}, {j, 0, \
+4}]]]]}]];\nFileNames[\"TotalWidth_*\", outDir]", "Input"]}, 
  StyleDefinitions -> "Default.nb"]
